@@ -136,14 +136,14 @@ Each milestone is one bounded, independently useful deliverable. A milestone is 
 
 **Done when:** The new repository has an honest, reproducible build status and WinDiff is its active project goal. If inherited GUI defects are significant, isolate them and continue the pure comparison milestone first; do not hide failures.
 
-### WD-001 — Compare existing JSON snapshots via CLI [PENDING]
+### WD-001 — Compare existing JSON snapshots via CLI [DONE]
 
 - Inspect the actual legacy `InspectionSnapshot` serialization and build a minimal bounded importer and normalization layer.
 - Implement pure comparison of captured values, including coverage-aware uncertain results. Preserve all registry types and original identities. Compare only compatible scopes; disclose unverified source/view metadata.
 - Add a CLI command such as `compare <before.json> <after.json> --format json` with a readable text format as well. Exit zero on a successful comparison even if changes exist; operational failures return nonzero. Report uncertainty in the output, not as a silent success claim about completeness.
 - Add small synthetic fixtures with known differences and no personal data. Exercise identical snapshots, type-only changes, binary differences, QWORD maxima, empty default names, duplicate roots, hive separation, case differences, failed reads and unsupported/truncated inputs. Test malformed and oversized import rejection.
 
-**Demo:** Compare two small fixtures and then two locally exported Explorer snapshots. Show exact old/new values, deterministic results and uncertainty counts. No live capture or GUI rewrite is needed for this milestone.
+**Outcome:** `winview-core::import` provides a bounded, strict importer (default 64 MiB / depth 64 / 2,000,000 values; rejects rather than truncates). `winview-core::compare` is a pure, deterministic engine normalizing all inherited domains (FolderTypes, Bags, Streams, Advanced, CLSID, Policies), matching by hive + key path + value name (Windows-style case-insensitive, original spelling preserved, empty default name supported), comparing numeric type ID + exact raw bytes, deduplicating identical overlapping-domain observations, and reporting conflicts/failed reads/unmatched-without-absence as uncertain. `compare <before> <after> [--format text|json]` added to the CLI (exit 0 on success, 1 on operational/import failure, 2 on bad format). Synthetic fixtures under `crates/winview-app/tests/fixtures/` cover the required cases; real-snapshot demonstration compared two 42.5 MB live captures (8888 identities, all unchanged, 0 uncertain). GUI untouched; no new lint errors introduced.
 
 **Done when:** A user can run one command and obtain a trustworthy comparison from two existing snapshots. This is the first tangible WinDiff feature.
 

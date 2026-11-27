@@ -184,4 +184,176 @@ mod cli_tests {
             assert!(output.stdout.is_empty());
         }
     }
+
+    fn fixture(relative: &str) -> String {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures")
+            .join(relative)
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    #[test]
+    fn cli_compare_identical_fixtures_exit_zero() {
+        let before = fixture("identical/before.json");
+        let after = fixture("identical/after.json");
+        let output = Command::new(get_binary())
+            .args(["compare", before.as_str(), after.as_str()])
+            .output()
+            .expect("Failed to run CLI binary");
+
+        assert_eq!(output.status.code(), Some(0));
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+
+        assert!(stdout.contains("WinDiff Comparison"));
+        assert!(stdout.contains("Unchanged=2"));
+        assert!(stdout.contains("No added, removed, modified, or uncertain observations."));
+    }
+
+    #[test]
+    fn cli_compare_changes_json_is_valid_and_counts() {
+        let before = fixture("changes/before.json");
+        let after = fixture("changes/after.json");
+        let output = Command::new(get_binary())
+            .args([
+                "compare",
+                before.as_str(),
+                after.as_str(),
+                "--format",
+                "json",
+            ])
+            .output()
+            .expect("Failed to run CLI binary");
+
+        assert_eq!(output.status.code(), Some(0));
+
+        let report: serde_json::Value =
+            serde_json::from_slice(&output.stdout).unwrap_or_else(|error| {
+                panic!(
+                    "invalid JSON: {error}; stderr: {}",
+                    String::from_utf8_lossy(&output.stderr)
+                )
+            });
+
+        let counts = &report["counts"];
+        assert_eq!(counts["added"].as_u64(), Some(1));
+        assert_eq!(counts["removed"].as_u64(), Some(1));
+        assert_eq!(counts["modified"].as_u64(), Some(3));
+        assert_eq!(counts["unchanged"].as_u64(), Some(10));
+        assert_eq!(counts["uncertain"].as_u64(), Some(3));
+        assert_eq!(report["registry_view_known"].as_bool(), Some(false));
+        assert_eq!(report["coverage_complete"].as_bool(), Some(false));
+
+        // Entries are present and sorted by identity (deterministic).
+        let entries = report["entries"].as_array().expect("entries array");
+        assert_eq!(entries.len(), 18);
+    }
+
+    #[test]
+    fn cli_compare_output_is_deterministic() {
+        let before = fixture("changes/before.json");
+        let after = fixture("changes/after.json");
+        let args = [
+            "compare",
+            before.as_str(),
+            after.as_str(),
+            "--format",
+            "json",
+        ];
+        let first = Command::new(get_binary()).args(args).output().unwrap();
+        let second = Command::new(get_binary()).args(args).output().unwrap();
+        assert_eq!(first.stdout, second.stdout);
+    }
+
+    #[test]
+    fn cli_compare_malformed_returns_nonzero() {
+        let before = fixture("invalid/malformed.json");
+        let after = fixture("changes/after.json");
+        let output = Command::new(get_binary())
+            .args(["compare", before.as_str(), after.as_str()])
+            .output()
+            .expect("Failed to run CLI binary");
+
+        assert_ne!(output.status.code(), Some(0));
+        assert!(output.stdout.is_empty());
+    }
+
+    #[test]
+    fn cli_compare_unsupported_shape_returns_nonzero() {
+        let before = fixture("invalid/unsupported.json");
+        let after = fixture("changes/after.json");
+        let output = Command::new(get_binary())
+            .args(["compare", before.as_str(), after.as_str()])
+            .output()
+            .expect("Failed to run CLI binary");
+
+        assert_ne!(output.status.code(), Some(0));
+        assert!(output.stdout.is_empty());
+    }
+
+    #[test]
+    fn cli_compare_missing_file_returns_nonzero() {
+        let before = fixture("does-not-exist.json");
+        let after = fixture("changes/after.json");
+        let output = Command::new(get_binary())
+            .args(["compare", before.as_str(), after.as_str()])
+            .output()
+            .expect("Failed to run CLI binary");
+
+        assert_ne!(output.status.code(), Some(0));
+        assert!(output.stdout.is_empty());
+    }
+
+    #[test]
+    fn cli_compare_unsupported_format_returns_two() {
+        let before = fixture("changes/before.json");
+        let after = fixture("changes/after.json");
+        let output = Command::new(get_binary())
+            .args([
+                "compare",
+                before.as_str(),
+                after.as_str(),
+                "--format",
+                "xml",
+            ])
+            .output()
+            .expect("Failed to run CLI binary");
+
+        assert_eq!(output.status.code(), Some(2));
+        assert!(output.stdout.is_empty());
+    }
+
+    #[test]
+    fn import_and_compare_fixtures_via_production_paths() {
+        use winview_core::compare::compare;
+        use winview_core::import::import_snapshot;
+
+        let before = import_snapshot(&std::fs::read(fixture("changes/before.json")).unwrap())
+            .expect("import before");
+        let after = import_snapshot(&std::fs::read(fixture("changes/after.json")).unwrap())
+            .expect("import after");
+
+        let report = compare(&before, &after);
+
+        assert_eq!(report.counts.added, 1);
+        assert_eq!(report.counts.removed, 1);
+        assert_eq!(report.counts.modified, 3);
+        assert_eq!(report.counts.uncertain, 3);
+    }
+
+    #[test]
+    fn cli_compare_help_mentions_compare() {
+        let output = Command::new(get_binary())
+            .args(["compare", "--help"])
+            .output()
+            .expect("Failed to run CLI binary");
+
+        assert_eq!(output.status.code(), Some(0));
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+
+        assert!(stdout.contains("before"));
+        assert!(stdout.contains("after"));
+    }
 }

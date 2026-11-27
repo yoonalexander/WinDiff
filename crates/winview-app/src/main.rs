@@ -2,6 +2,7 @@
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
+use std::path::PathBuf;
 use std::process::ExitCode;
 use winview_app::cli;
 use winview_app::logging;
@@ -29,6 +30,16 @@ enum Commands {
     },
     /// Export inspection snapshot as TOML (lossy, for debugging)
     Export,
+    /// Compare two registry inspection JSON snapshots
+    Compare {
+        /// Path to the "before" snapshot JSON file
+        before: PathBuf,
+        /// Path to the "after" snapshot JSON file
+        after: PathBuf,
+        /// Output format (text or json)
+        #[arg(long, default_value = "text")]
+        format: String,
+    },
     /// Launch the read-only desktop inspector
     #[cfg(feature = "gui")]
     Gui,
@@ -53,6 +64,12 @@ fn main() -> Result<ExitCode> {
         }
 
         Commands::Export => cli::output::run_export_toml(),
+
+        Commands::Compare {
+            before,
+            after,
+            format,
+        } => cli::compare::run_compare(&before, &after, &format),
 
         #[cfg(feature = "gui")]
         Commands::Gui => {

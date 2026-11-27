@@ -1,13 +1,20 @@
 // winview-core/src/lib.rs
 
+pub mod compare;
 pub mod error;
+pub mod import;
 pub mod inspection;
 pub mod model;
 pub mod registry;
 pub mod test_support;
 pub mod windows;
 
+pub use compare::{
+    compare, Classification, ComparisonCounts, ComparisonEntry, ComparisonReport, RegistryView,
+    SideValue, SnapshotSummary, ValueIdentity,
+};
 pub use error::WinViewRsError;
+pub use import::{import_snapshot, import_snapshot_with_limits, ImportLimits, SnapshotImportError};
 pub use model::{
     DecodingStatus, DetectionMethod, FolderTypesSnapshot, InspectionError, InspectionSnapshot,
     InspectionStatus, KeySnapshot, ObservationSource, RawRegistryValue, ReadError, RegistryValue,

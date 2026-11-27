@@ -1,0 +1,472 @@
+{
+  "metadata": {
+    "captured_at": "2020-01-01T00:00:00Z",
+    "windows_build": 22631,
+    "windows_ubr": 1,
+    "windows_product_name": "Synthetic",
+    "detection_method": "rtl_get_version"
+  },
+  "status": {
+    "state": "Complete"
+  },
+  "hkcu_folder_types": {
+    "types": {
+      "{x}": {
+        "guid": "",
+        "canonical_name": null,
+        "top_views": {
+          "{00000000-0000-0000-0000-000000000000}": {
+            "logical_view_mode": null,
+            "mode": null,
+            "icon_size": null,
+            "group_by": null,
+            "group_ascending": null,
+            "sort_by_list": null,
+            "column_list": null,
+            "col_info": null,
+            "f_flags": null,
+            "raw_values": {
+              "Mode": {
+                "key_path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FolderTypes\\{x}\\TopViews\\{00000000-0000-0000-0000-000000000000}",
+                "value_name": "Mode",
+                "root": "Hkcu",
+                "raw_type_id": 4,
+                "raw_bytes": [
+                  1,
+                  0,
+                  0,
+                  0
+                ],
+                "decoded": {
+                  "type": "Dword",
+                  "data": 1
+                },
+                "decoding_status": {
+                  "status": "Decoded"
+                },
+                "source": "hkcufoldertypes"
+              }
+            }
+          }
+        },
+        "read_errors": []
+      }
+    },
+    "read_errors": []
+  },
+  "hklm_folder_types": {
+    "types": {},
+    "read_errors": []
+  },
+  "bags": {
+    "Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\Bags": {
+      "values": {},
+      "subkeys": {
+        "Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\Bags\\AllFolders\\Shell\\X": {
+          "values": {
+            "V": {
+              "key_path": "Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\Bags\\AllFolders\\Shell\\X",
+              "value_name": "V",
+              "root": "Hkcu",
+              "raw_type_id": 4,
+              "raw_bytes": [
+                1,
+                0,
+                0,
+                0
+              ],
+              "decoded": {
+                "type": "Dword",
+                "data": 1
+              },
+              "decoding_status": {
+                "status": "Decoded"
+              },
+              "source": "hkcubags"
+            }
+          },
+          "subkeys": {},
+          "read_errors": []
+        }
+      },
+      "read_errors": []
+    },
+    "Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\Bags\\AllFolders\\Shell": {
+      "values": {},
+      "subkeys": {
+        "Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\Bags\\AllFolders\\Shell\\X": {
+          "values": {
+            "V": {
+              "key_path": "Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\Bags\\AllFolders\\Shell\\X",
+              "value_name": "V",
+              "root": "Hkcu",
+              "raw_type_id": 4,
+              "raw_bytes": [
+                1,
+                0,
+                0,
+                0
+              ],
+              "decoded": {
+                "type": "Dword",
+                "data": 1
+              },
+              "decoding_status": {
+                "status": "Decoded"
+              },
+              "source": "hkcubags"
+            }
+          },
+          "subkeys": {},
+          "read_errors": []
+        }
+      },
+      "read_errors": []
+    },
+    "Software\\Conflict\\Key": {
+      "values": {
+        "V": {
+          "key_path": "Software\\Conflict\\Key",
+          "value_name": "V",
+          "root": "Hkcu",
+          "raw_type_id": 4,
+          "raw_bytes": [
+            1,
+            0,
+            0,
+            0
+          ],
+          "decoded": {
+            "type": "Dword",
+            "data": 1
+          },
+          "decoding_status": {
+            "status": "Decoded"
+          },
+          "source": "hkcubags"
+        }
+      },
+      "subkeys": {},
+      "read_errors": []
+    }
+  },
+  "streams": {
+    "Software\\Conflict\\Key": {
+      "values": {
+        "V": {
+          "key_path": "Software\\Conflict\\Key",
+          "value_name": "V",
+          "root": "Hkcu",
+          "raw_type_id": 4,
+          "raw_bytes": [
+            2,
+            0,
+            0,
+            0
+          ],
+          "decoded": {
+            "type": "Dword",
+            "data": 2
+          },
+          "decoding_status": {
+            "status": "Decoded"
+          },
+          "source": "hkcustreams"
+        }
+      },
+      "subkeys": {},
+      "read_errors": []
+    }
+  },
+  "advanced": {
+    "values": {
+      "": {
+        "key_path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "value_name": "",
+        "root": "Hkcu",
+        "raw_type_id": 1,
+        "raw_bytes": [
+          0,
+          0
+        ],
+        "decoded": {
+          "type": "String",
+          "data": ""
+        },
+        "decoding_status": {
+          "status": "Decoded"
+        },
+        "source": "hkcuadvanced"
+      },
+      "AddedValue": {
+        "kind": "ValueNotFound",
+        "detail": {
+          "name": "AddedValue"
+        }
+      },
+      "BinaryValue": {
+        "key_path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "value_name": "BinaryValue",
+        "root": "Hkcu",
+        "raw_type_id": 3,
+        "raw_bytes": [
+          1,
+          2,
+          3
+        ],
+        "decoded": {
+          "type": "Binary",
+          "data": [
+            1,
+            2,
+            3
+          ]
+        },
+        "decoding_status": {
+          "status": "Decoded"
+        },
+        "source": "hkcuadvanced"
+      },
+      "CaseValue": {
+        "key_path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "value_name": "CaseValue",
+        "root": "Hkcu",
+        "raw_type_id": 4,
+        "raw_bytes": [
+          9,
+          0,
+          0,
+          0
+        ],
+        "decoded": {
+          "type": "Dword",
+          "data": 9
+        },
+        "decoding_status": {
+          "status": "Decoded"
+        },
+        "source": "hkcuadvanced"
+      },
+      "ChangedDword": {
+        "key_path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "value_name": "ChangedDword",
+        "root": "Hkcu",
+        "raw_type_id": 4,
+        "raw_bytes": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "decoded": {
+          "type": "Dword",
+          "data": 1
+        },
+        "decoding_status": {
+          "status": "Decoded"
+        },
+        "source": "hkcuadvanced"
+      },
+      "FailedRead": {
+        "key_path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "value_name": "FailedRead",
+        "root": "Hkcu",
+        "raw_type_id": 4,
+        "raw_bytes": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "decoded": {
+          "type": "Dword",
+          "data": 1
+        },
+        "decoding_status": {
+          "status": "Decoded"
+        },
+        "source": "hkcuadvanced"
+      },
+      "Malformed": {
+        "key_path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "value_name": "Malformed",
+        "root": "Hkcu",
+        "raw_type_id": 1,
+        "raw_bytes": [
+          65
+        ],
+        "decoded": null,
+        "decoding_status": {
+          "status": "UnknownType"
+        },
+        "source": "hkcuadvanced"
+      },
+      "MaxQword": {
+        "key_path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "value_name": "MaxQword",
+        "root": "Hkcu",
+        "raw_type_id": 11,
+        "raw_bytes": [
+          255,
+          255,
+          255,
+          255,
+          255,
+          255,
+          255,
+          255
+        ],
+        "decoded": {
+          "type": "Qword",
+          "data": 18446744073709551615
+        },
+        "decoding_status": {
+          "status": "Decoded"
+        },
+        "source": "hkcuadvanced"
+      },
+      "RemovedValue": {
+        "key_path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "value_name": "RemovedValue",
+        "root": "Hkcu",
+        "raw_type_id": 4,
+        "raw_bytes": [
+          5,
+          0,
+          0,
+          0
+        ],
+        "decoded": {
+          "type": "Dword",
+          "data": 5
+        },
+        "decoding_status": {
+          "status": "Decoded"
+        },
+        "source": "hkcuadvanced"
+      },
+      "StableDword": {
+        "key_path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "value_name": "StableDword",
+        "root": "Hkcu",
+        "raw_type_id": 4,
+        "raw_bytes": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "decoded": {
+          "type": "Dword",
+          "data": 1
+        },
+        "decoding_status": {
+          "status": "Decoded"
+        },
+        "source": "hkcuadvanced"
+      },
+      "TypeOnly": {
+        "key_path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "value_name": "TypeOnly",
+        "root": "Hkcu",
+        "raw_type_id": 4,
+        "raw_bytes": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "decoded": {
+          "type": "Dword",
+          "data": 1
+        },
+        "decoding_status": {
+          "status": "Decoded"
+        },
+        "source": "hkcuadvanced"
+      },
+      "UnknownType": {
+        "key_path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "value_name": "UnknownType",
+        "root": "Hkcu",
+        "raw_type_id": 999,
+        "raw_bytes": [
+          170,
+          187
+        ],
+        "decoded": null,
+        "decoding_status": {
+          "status": "UnknownType"
+        },
+        "source": "hkcuadvanced"
+      },
+      "UnmatchedBefore": {
+        "key_path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "value_name": "UnmatchedBefore",
+        "root": "Hkcu",
+        "raw_type_id": 4,
+        "raw_bytes": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "decoded": {
+          "type": "Dword",
+          "data": 1
+        },
+        "decoding_status": {
+          "status": "Decoded"
+        },
+        "source": "hkcuadvanced"
+      },
+      "ZeroLen": {
+        "key_path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "value_name": "ZeroLen",
+        "root": "Hkcu",
+        "raw_type_id": 3,
+        "raw_bytes": [],
+        "decoded": {
+          "type": "Binary",
+          "data": []
+        },
+        "decoding_status": {
+          "status": "Decoded"
+        },
+        "source": "hkcuadvanced"
+      }
+    },
+    "subkeys": {},
+    "read_errors": []
+  },
+  "clsid": {},
+  "policies": {
+    "Software\\Policies\\Microsoft\\Windows\\Explorer": {
+      "values": {
+        "PolicyValue": {
+          "key_path": "Software\\Policies\\Microsoft\\Windows\\Explorer",
+          "value_name": "PolicyValue",
+          "root": "Hklm",
+          "raw_type_id": 4,
+          "raw_bytes": [
+            3,
+            0,
+            0,
+            0
+          ],
+          "decoded": {
+            "type": "Dword",
+            "data": 3
+          },
+          "decoding_status": {
+            "status": "Decoded"
+          },
+          "source": "hklmpolicies"
+        }
+      },
+      "subkeys": {},
+      "read_errors": []
+    }
+  },
+  "errors": []
+}

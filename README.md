@@ -30,16 +30,23 @@ authoritative plan and milestone definitions.
 - CLI inspection commands (`inspect`, `dump`, `export`) with human-readable, JSON, and TOML output.
 - A feature-gated native egui/eframe desktop inspector for browsing captured snapshots.
 
+### Implemented (WinDiff)
+
+- `compare` CLI command that diffs two existing `InspectionSnapshot` JSON files (WD-001).
+- Bounded, strict JSON importer that preserves raw type IDs, bytes, identities, and provenance.
+- Pure, deterministic comparison engine in `winview-core` classifying values as added, removed,
+  modified, unchanged, or uncertain, with explicit uncertainty reasons.
+- Text and JSON comparison output; exit code 0 on a successful comparison even when differences or
+  uncertain observations exist.
+
 ### Planned (not yet implemented)
 
-- The comparison engine that diffs two snapshots (added, removed, modified, uncertain).
-- A `compare` CLI command and two-snapshot before/after workflow.
 - An interactive comparison screen.
 - Direct before/after capture and generalized scoped capture.
 - Portable v0.1 release and reproducible benchmarks.
 
-The inherited registry capture engine exists, but the comparison engine has **not** been implemented
-yet. No performance advantage is claimed without benchmark evidence.
+The inherited registry capture engine and the new comparison engine both exist. No performance
+advantage is claimed without benchmark evidence.
 
 ## Requirements
 
@@ -69,23 +76,54 @@ cargo run -p winview-app -- dump --format json
 
 cargo run -p winview-app -- export
 
+# Compare two existing snapshots (text by default)
+cargo run -p winview-app -- compare before.json after.json
+
+# Machine-readable comparison
+cargo run -p winview-app -- compare before.json after.json --format json
+
 # Launch the native GUI (feature-gated)
 cargo run -p winview-app --features gui -- gui
 ```
 
 JSON is the preferred machine-readable inspection format.
 
+## Comparing snapshots
+
+`compare` loads two existing `InspectionSnapshot` JSON files (for example produced by
+`dump --format json`), matches physical registry values by hive, key path, and value name, and
+reports added, removed, modified, unchanged, and uncertain observations.
+
+```powershell
+cargo run -p winview-app -- compare before.json after.json
+cargo run -p winview-app -- compare before.json after.json --format json
+```
+
+Behavior and limitations:
+
+- Comparison uses the numeric registry type ID and exact raw bytes; decoded text is explanatory only.
+- Names are matched case-insensitively (Windows-style); original spelling is preserved for display.
+- HKCU and HKLM observations are kept separate; the empty value name is the valid default value.
+- Legacy snapshots do not record the registry view (32/64-bit) and do not establish complete
+  coverage. Unmatched values are reported as **uncertain** rather than added/removed unless absence
+  is explicitly evidenced by a `ValueNotFound` read.
+- Conflicting duplicate observations from overlapping snapshot domains are reported as uncertain.
+- Capture timestamps and metadata differences are never reported as registry changes.
+- Input is bounded (default 64 MiB per file) and rejected rather than truncated when malformed,
+  unsupported, oversized, or structurally excessive.
+
 ## CLI exit codes
 
 | Code | Meaning |
 |---|---|
-| 0 | Complete inspection, or successful help/version command |
-| 1 | Failed inspection or operational error |
+| 0 | Complete inspection, successful comparison, or successful help/version command |
+| 1 | Failed inspection, comparison operational error (e.g. unreadable/invalid snapshot) |
 | 2 | Invalid command, arguments, or unsupported output format |
 | 3 | Partial inspection |
 
-Partial and Failed snapshots are still emitted when output succeeds. Serialization and I/O failures
-take precedence over inspection status. Tracing output is written to stderr.
+A `compare` that completes successfully returns 0 even when differences or uncertain observations
+exist. Partial and Failed snapshots are still emitted when output succeeds. Serialization and I/O
+failures take precedence over inspection status. Tracing output is written to stderr.
 
 ## Architecture
 
@@ -99,7 +137,7 @@ WinDiff is organized as a three-crate Rust workspace (internal crate names retai
 
 ```text
                    App Layer (winview-app)
-           CLI: inspect / dump / export / gui
+           CLI: inspect / dump / export / compare / gui
            GUI: egui/eframe (feature-gated)
                      |
                      v
@@ -145,8 +183,9 @@ cargo build --release -p winview-app --features gui
 
 ## Roadmap
 
-See [ROADMAP.md](ROADMAP.md). The immediate next milestone is WD-001: compare two existing JSON
-snapshots through the CLI. No dates are promised.
+See [ROADMAP.md](ROADMAP.md). WD-000 (pivot baseline) and WD-001 (compare two existing JSON
+snapshots through the CLI) are complete. The next milestone is WD-002: an interactive comparison
+screen. No dates are promised.
 
 Historical WinViewRs development records are preserved under `docs/` and are superseded by
 `ROADMAP.md`.
