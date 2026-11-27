@@ -1,0 +1,234 @@
+# WinDiff — Project Roadmap
+
+**Status:** Pivot baseline established (WD-000). WinDiff is the active project goal.  
+**Platform:** Windows 10/11 (initially x64).  
+**Stack:** Rust, existing egui/eframe desktop UI, existing Windows registry adapter, serde/serde_json.  
+**Distribution:** Free, local-first, open-source portable utility.  
+**Target:** A usable v0.1 registry comparison tool, not a general Windows management suite.
+
+## 1. Product direction
+
+WinDiff answers one question: **What changed in my Windows registry between two points in time?**
+
+A user captures a before snapshot, changes a Windows setting or installs an application, captures an after snapshot of the same scope, and views the differences. WinDiff reports observed state differences, not which process caused them or every intermediate operation.
+
+The core experience is:
+
+```text
+Capture before → Make a change outside WinDiff → Capture after → Compare → Inspect/export differences
+```
+
+Existing snapshots can also be opened and compared without accessing the live registry. The first implementation must make this workflow useful before expanding coverage or polishing the interface.
+
+### Target users
+
+- Developers investigating configuration changes made by their applications.
+- Windows power users checking the effects of settings changes or customization utilities.
+- IT support and QA engineers comparing reproducible registry states.
+
+### Why Rust?
+
+Reuse the existing typed registry integration and testable core. Large snapshot workloads offer a plausible opportunity for efficient comparison, bounded rendering, and controlled memory usage. Native compilation and a portable executable are practical benefits. None establishes a performance advantage on its own. Measure performance before claiming that WinDiff is faster or lighter than competing tools.
+
+## 2. Competitors and differentiation hypothesis
+
+| Tool | Existing capability | What WinDiff should evaluate |
+|---|---|---|
+| [Regshot](https://github.com/Seabreg/Regshot) | Open-source before/after registry snapshots and comparison | Capture time, comparison time, memory usage, result readability |
+| [RegistryChangesView](https://www.nirsoft.net/utils/registry_changes_view.html) | Snapshot comparison, live registry and shadow-copy comparisons, report export | Ease of scoped comparisons, uncertainty reporting, interactive filtering |
+| [compare-all](https://github.com/jasonulbright/compare-all) | Rust-based comparisons including registry keys and exported registry files | Whether a dedicated capture-and-compare workflow adds enough value |
+| [notatin](https://github.com/strozfriedberg/notatin) | Rust registry hive parsing and comparison | Distinguish live scoped inspection from offline hive analysis |
+
+This is an initial competitor review, not proof of an unfilled market. Rust registry comparison tools already exist. The proposed differentiation is a straightforward, local-first workflow with transparent coverage, byte-accurate differences, responsive browsing and measured resource usage. Confirm those advantages experimentally. Do not claim that competitors lack a feature without verifying it.
+
+## 3. Reuse the cloned WinViewRs project
+
+The clone is the starting point, not a requirement to preserve every old feature.
+
+| Existing component | Decision |
+|---|---|
+| `winview-core` registry models, traits and fake readers | Reuse and add pure comparison logic |
+| `winview-registry` Windows adapter, value decoding, traversal budgets | Reuse; generalize capture only after comparison works |
+| `winview-app` CLI and background workers | Reuse; add compare command and two-snapshot workflow |
+| Registry value details, pagination and diagnostics | Reuse for before/after inspection |
+| egui styling and desktop shell | Reuse where stable; no wholesale redesign |
+| Explorer FolderTypes and Advanced-specific presentation | Keep as legacy diagnostics or a capture preset, not the primary navigation |
+| Existing JSON snapshots | Support as a legacy import format; never silently change their meaning |
+| WinSetView configuration/restore roadmap | Retire from active development; retain historical documentation and attribution |
+
+Do not assume the clone contains the latest local WinViewRs corrections. Verify its actual HEAD, working tree, remotes, and GUI build. The last independently reviewed published redesign had failed GUI Clippy; subsequent local corrections were reported but not independently verified. Establish the new repository's real baseline. Never discard or overwrite uncommitted work.
+
+Keep original MIT notices and upstream attribution for reused code. Verify `origin` points to WinDiff before pushing. Do not push pivot changes into WinViewRs. Defer crate-wide renaming until the first useful comparison works; use WinDiff as the product name while keeping internal crate names temporarily if needed.
+
+## 4. Scope and safety
+
+### v0.1 scope
+
+- Compare two existing WinViewRs JSON inspection snapshots locally.
+- Display added, removed, modified and uncertain observations with before/after values.
+- Capture two snapshots directly using the existing Explorer scope.
+- Add explicit user-selected HKCU/HKLM registry subtree scopes with capture limits and visible coverage.
+- Search and filter changes, inspect bounded raw/decoded previews, and export comparison reports.
+- Provide a portable Windows executable, documented limitations and reproducible benchmarks.
+
+### Out of scope
+
+Registry editing, undo/restore, `.reg` apply scripts, Explorer restarts, automatic elevation, whole-registry capture by default, real-time monitoring, process attribution, filesystem tracking, offline hive parsing, remote registry access, cloud accounts, telemetry, AI features, and elaborate theming. Revisit only after v0.1 proves useful. No paid dependencies, services, or automatic overage costs; ask before spending money.
+
+### Safety and privacy invariants
+
+- All Windows registry access is read-only. Export writes only explicitly selected new local files; never overwrite an existing destination.
+- Do not add registry write/delete APIs, privileged operations or background services.
+- Captures may contain private paths, tokens, identifiers and other sensitive data. Never commit real snapshots, upload them automatically, or include them in logs or CI artifacts. Use synthetic fixtures for tests and demonstrations.
+- Captures are not atomic. Compare observed state, not a complete event history. Concurrent background changes may appear in results; a diff does not establish causation.
+- Missing, inaccessible, skipped, malformed, unknown-type and empty values are distinct states. A failed read is not evidence of deletion.
+- Keep capture, import, comparison and UI resource use bounded. Reject or explicitly mark incomplete data rather than silently truncating it.
+
+## 5. Comparison contract
+
+This is the central product logic; build it before a new interface.
+
+### Identity and raw values
+
+Identify physical registry records using hive, registry view (when known), key path and value name. Keep the empty value name as the valid default value. Windows key/value names are case-insensitive: implement and test a Windows-compatible identity policy, preserve original spelling for display, and do not pretend generic Unicode lowercasing handles every Windows name equivalence. Treat ambiguous identities conservatively.
+
+Compare captured registry type ID and exact raw bytes. Decoded text is explanatory, not authoritative. Do not treat timestamps, capture metadata, or presentation-only fields as registry changes. Preserve QWORD values, unknown types, malformed payloads and zero-length data. Deduplicate identical observations of the same physical record from overlapping roots, while retaining provenance; conflicting duplicates must be reported as uncertain rather than silently selecting a winner.
+
+### Coverage and change classification
+
+| Change | Required evidence |
+|---|---|
+| Added | After value observed successfully; before absence is established in a comparable, covered scope |
+| Removed | Before value observed successfully; after absence is established in a comparable, covered scope |
+| Modified | Successful observations of the same identity on both sides, with differing type or raw bytes |
+| Unchanged | Successful observations on both sides with identical type and raw bytes |
+| Uncertain | Missing evidence, failed reads, incomplete coverage, incompatible views/scopes, or conflicting observations |
+
+Use the same principle for key existence if key-level differences are implemented. Keep key events and value events distinct; avoid misleading totals when a removed key contains many removed values.
+
+Legacy snapshots lack complete per-scope coverage and registry-view metadata. Do not assume `Complete` means every possible value was enumerated. Legacy omissions may be optional, unrequested, or caused by capture limits. WD-001 may report definite modifications and explicitly evidenced absence; otherwise mark unmatched records uncertain. New captures will record coverage and view information so added/removed classifications can become more reliable. A newer format must not retroactively manufacture evidence for old snapshots.
+
+### Architecture
+
+```text
+Legacy JSON import / read-only Windows capture
+                  ↓
+        Validated snapshot representation
+                  ↓
+       Pure deterministic comparison engine
+                  ↓
+          CLI report / desktop results
+```
+
+Keep registry access separate from comparison. Use borrowed data or shared immutable ownership rather than copying large raw payloads. A sorted merge or indexed comparison is sufficient initially; choose based on measurement, not premature parallelization. Produce deterministic results independent of input ordering. Keep the default CLI usable without the GUI feature.
+
+## 6. Implementation milestones
+
+Each milestone is one bounded, independently useful deliverable. A milestone is not complete merely because an agent reports success: inspect the diff, run the applicable commands and demonstrate the actual feature. All statuses below start as pending.
+
+### WD-000 — Establish the pivot baseline [DONE]
+
+- Verify the new repository, remotes, branch and source revision; preserve license/attribution.
+- Add this roadmap; replace active project instructions and README positioning so agents stop following the old WinSetView roadmap. Retain historical documents clearly labeled as such.
+- Run default and GUI-specific checks. Fix only build blockers needed to begin comparison work; do not launch another cosmetic refactor.
+
+**Outcome:** Baseline SHA `8819d75` on `main`; `origin` = WinDiff, `upstream` = WinViewRs (no pushes to WinViewRs). `AGENTS.md` and `README.md` rewritten for WinDiff; historical docs and the `.kilo` plan labeled superseded. Default workspace `fmt`/`check`/`clippy`/`test` all pass (165 passed, 11 ignored integration tests). GUI `check`/`test`/release build pass (82 passed). `clippy -p winview-app --features gui -- -D warnings` FAILS on inherited GUI lint defects (~58 errors: unused imports/variables, needless references, `map_or` simplifications); these are not build blockers, are documented here, and are deferred rather than suppressed. WD-001 (pure comparison) proceeds on the CLI/core baseline.
+
+**Done when:** The new repository has an honest, reproducible build status and WinDiff is its active project goal. If inherited GUI defects are significant, isolate them and continue the pure comparison milestone first; do not hide failures.
+
+### WD-001 — Compare existing JSON snapshots via CLI [PENDING]
+
+- Inspect the actual legacy `InspectionSnapshot` serialization and build a minimal bounded importer and normalization layer.
+- Implement pure comparison of captured values, including coverage-aware uncertain results. Preserve all registry types and original identities. Compare only compatible scopes; disclose unverified source/view metadata.
+- Add a CLI command such as `compare <before.json> <after.json> --format json` with a readable text format as well. Exit zero on a successful comparison even if changes exist; operational failures return nonzero. Report uncertainty in the output, not as a silent success claim about completeness.
+- Add small synthetic fixtures with known differences and no personal data. Exercise identical snapshots, type-only changes, binary differences, QWORD maxima, empty default names, duplicate roots, hive separation, case differences, failed reads and unsupported/truncated inputs. Test malformed and oversized import rejection.
+
+**Demo:** Compare two small fixtures and then two locally exported Explorer snapshots. Show exact old/new values, deterministic results and uncertainty counts. No live capture or GUI rewrite is needed for this milestone.
+
+**Done when:** A user can run one command and obtain a trustworthy comparison from two existing snapshots. This is the first tangible WinDiff feature.
+
+### WD-002 — Interactive comparison screen [PENDING]
+
+- Adapt the existing desktop shell around two snapshot slots (Before and After), file-path inputs, Compare, result counts and a changes list.
+- Run import and comparison off the GUI thread. Keep progress, failures and cancellation/retry behavior honest; prevent overlapping jobs and stale results.
+- Reuse bounded value detail rendering to show side-by-side old/new type, size, decoded value and raw preview. Show the reason when evidence is uncertain.
+- Render only the visible page or rows. Filter by change kind and search paths/value names. Preserve access to all results without cloning whole snapshots per frame.
+- Move the old Explorer inspector behind a secondary Diagnostics entry if practical; do not spend time redesigning it.
+
+**Demo:** Open the WD-001 fixtures in the GUI, select a known change, and inspect both values.
+
+**Done when:** The user can compare snapshots visually and navigate the results without knowing registry internals. Verify real screenshots and basic resize/scroll behavior.
+
+### WD-003 — Direct before/after capture [PENDING]
+
+- Reuse the existing background read-only capture engine for the Explorer preset; capture two independent immutable snapshots with timestamps and separate job state.
+- Expose the capture scope and any errors/limits. Preserve old snapshots on a failed or cancelled replacement where feasible.
+- Design a minimal versioned WinDiff snapshot envelope: schema version, capture time, scope, hive/view, coverage evidence, limits/errors and raw observations. Keep legacy import supported.
+- Save/open snapshot files explicitly and prevent overwrite. No automatic capture or registry mutation.
+
+**Demo:** Capture before, manually change a harmless Explorer preference (for example, file-extension visibility) through Windows settings, capture after, and find the observed difference. Revert the preference manually if desired. Do not assume this is the only change Windows makes in that interval.
+
+**Done when:** The complete before/after workflow runs in WinDiff without relying on the legacy CLI. Verify on Windows, not just synthetic fixtures.
+
+### WD-004 — Generalized scoped registry capture [PENDING]
+
+- Extend the existing adapter to accept explicit validated HKCU/HKLM subtree scopes. Use narrowly selected scopes, no automatic full-hive scan, and record registry view selection and source compatibility.
+- Record coverage at sufficient granularity to distinguish enumerated absence from failed or skipped traversal. Retain depth, key, value, byte and import limits; report resource-limit events.
+- Define behavior for overlapping scopes and WOW64 views; do not merge 32/64-bit observations incorrectly. Reject or report unsupported scope requests.
+- Add bounded cancellation and progress when technically feasible; avoid claiming instant cancellation of blocked OS calls.
+
+**Done when:** A user can capture and compare a selected subtree, reliably distinguish proven additions/removals from uncertain observations, and see the actual coverage of both snapshots.
+
+### WD-005 — Useful reports and benchmark decision [PENDING]
+
+- Complete practical filters and export JSON plus a readable text/CSV report if useful. Preserve classification/coverage and before/after data; no executable registry modification files. Escape CSV formula-like values if CSV is supported.
+- Establish reproducible synthetic fixtures at approximately 10k, 100k and, if within memory limits, 1M records. Include unchanged-heavy, many-change, large-payload and partial-capture cases.
+- Measure import, normalization, comparison and rendering separately. Record wall-clock time, peak process memory, input/output size, hardware, OS, release build settings, and at least three runs (median and range).
+- Compare live capture and diff performance with Regshot/RegistryChangesView where equivalent scope, view, privileges and coverage can be established. Disclose non-equivalent measurements; do not compare a small scoped capture against an entire hive. Validate the results for correctness before timing them.
+
+**Decision gate:** Continue toward release only if correctness is demonstrated and there is a credible advantage: easier workflow, more transparent uncertainty, or measured performance/resource efficiency. If none is apparent, archive the project or narrow its scope. No more speculative infrastructure work.
+
+### WD-006 — Portable v0.1 release [PENDING]
+
+- Publish an appropriate Windows x64 release build and checksums using existing free tooling. Do not imply a signed executable if unsigned.
+- Document capture limits, registry view support, privacy, comparison semantics, known compatibility gaps and competitor benchmark methodology/results.
+- Demonstrate clean startup and before/after capture on available Windows environments. Label untested Windows builds explicitly.
+- Resolve release-blocking defects, include license notices, and provide a short README walkthrough with screenshots of the actual working app.
+
+**Done when:** Someone can download the portable application, capture two scoped registry states, understand the differences and export a report without editing their registry through WinDiff.
+
+## 7. Verification and working rules
+
+Use the actual cloned crate names until renamed. For changes affecting the application, run the relevant commands from the repository root:
+
+```powershell
+cargo fmt --all -- --check
+cargo check --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo check -p winview-app --features gui
+cargo clippy -p winview-app --features gui --all-targets -- -D warnings
+cargo test -p winview-app --features gui
+cargo build --release -p winview-app --features gui
+git diff --check
+```
+
+The GUI is feature-gated. A successful default workspace check is not evidence that the GUI builds. Run the GUI commands when touching GUI or shared code; execute full verification before release. Report actual test counts, ignored tests, failures and commands not run. Do not suppress warnings just to obtain green output. Use the existing Windows CI and cross-platform core tests; avoid gratuitous CI runs and paid tools.
+
+For every milestone:
+
+1. Deliver the user-facing feature first; avoid unrelated cleanup.
+2. Add focused tests covering meaningful failure cases and actual production logic.
+3. Review the complete diff, run verification and show a real demo when applicable.
+4. Commit and push only to the new WinDiff repository. Report full SHA, changed files, actual verification, limitations and working tree state.
+5. Update milestone status using evidence. Do not mark a manual test passed unless performed.
+
+Keep agent prompts small, concrete and independently reviewable. Do not add a new architectural layer solely for hypothetical future features. No repeated visual-polish milestones before the comparison workflow works.
+
+## 8. Success criteria and future options
+
+A successful v0.1 must correctly show a real observed registry change, distinguish uncertainty from deletion, remain responsive on representative snapshots, preserve raw evidence, and be genuinely understandable to someone who does not know registry terminology. No performance or compatibility guarantee without evidence.
+
+Possible later features, only after the decision gate: saved comparison sessions, change-noise suppression rules that never silently hide evidence, offline hive import, historical snapshots, or broader scope support. No commitment to implement these.
+
+**Immediate next step:** WD-000, then WD-001. The first demonstration should be comparing two existing JSON files, not another set of inspector screenshots.

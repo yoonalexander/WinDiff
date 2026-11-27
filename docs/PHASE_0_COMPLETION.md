@@ -1,5 +1,10 @@
 # Phase 0 Completion Report
 
+> **⚠️ SUPERSEDED HISTORICAL RECORD.** This is an inherited WinViewRs development record, retained
+> for history and attribution only. It is **not** the active plan. The authoritative development plan
+> is [`ROADMAP.md`](../ROADMAP.md) (WinDiff). Do not continue the retired WinViewRs/WinSetView
+> milestones from this document.
+
 WinViewRs — Milestone 0.5.0
 
 ## 1. Baseline commit

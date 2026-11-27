@@ -23,7 +23,7 @@ pub(super) fn write_snapshot_summary(
     snapshot: &InspectionSnapshot,
     mut writer: impl Write,
 ) -> Result<()> {
-    writeln!(writer, "WinViewRs Inspection Snapshot")?;
+    writeln!(writer, "WinDiff Inspection Snapshot")?;
     writeln!(writer, "=============================")?;
     writeln!(writer, "Captured at: {}", snapshot.metadata.captured_at)?;
     writeln!(
@@ -371,7 +371,7 @@ mod tests {
 
             assert!(output.lines().any(|line| line == expected));
 
-            assert!(output.contains("WinViewRs Inspection Snapshot"));
+            assert!(output.contains("WinDiff Inspection Snapshot"));
         }
     }
 

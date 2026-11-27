@@ -10,7 +10,7 @@ use winview_app::logging;
 #[command(
     name = "winview-app",
     version,
-    about = "WinViewRs - Windows Explorer Configuration Inspector"
+    about = "WinDiff - Windows Registry Snapshot Comparison Utility"
 )]
 struct Cli {
     #[command(subcommand)]

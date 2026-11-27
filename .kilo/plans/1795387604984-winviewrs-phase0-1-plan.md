@@ -1,5 +1,10 @@
 # WinViewRs Phase 0 & 1 Implementation Plan (Refined v2)
 
+> **⚠️ SUPERSEDED HISTORICAL RECORD.** This is an inherited WinViewRs implementation plan, retained
+> for history only. It is **not** the active plan. The authoritative development plan is
+> [`ROADMAP.md`](../../ROADMAP.md) (WinDiff). Do not follow its WinSetView feature-parity,
+> registry-mutation, backup/restore, or Explorer configuration-editing direction.
+
 ## Changelog
 
 | Area | Change | Reason |

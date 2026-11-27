@@ -1,5 +1,11 @@
 # Explorer View Manager for Windows: Rust Reimplementation of WinSetView
 
+> **⚠️ SUPERSEDED HISTORICAL RECORD.** This document is retained for historical and attribution
+> purposes only. It describes the retired WinViewRs/WinSetView goal and is **no longer the active
+> plan**. The authoritative development plan is [`ROADMAP.md`](../ROADMAP.md) (WinDiff). Do not
+> follow this document's WinSetView feature-parity, registry-mutation, backup/restore, or Explorer
+> configuration-editing direction. WinDiff is a read-only registry snapshot comparison utility.
+
 **Status:** Project brief and implementation roadmap  
 **Target:** Windows 10 and 11  
 **Language:** Rust  

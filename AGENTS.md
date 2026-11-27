@@ -1,21 +1,48 @@
-# WinViewRs: Agent Instructions
+# WinDiff: Agent Instructions
 
 ## Project Overview
 
-WinViewRs is a native Windows application written in Rust.
+WinDiff is a native Windows desktop utility written in Rust for capturing, comparing, and analyzing Windows registry changes.
 
-It is a reimplementation of WinSetView by Les Ferch:
+WinDiff answers one question: **What changed in my Windows registry between two points in time?**
+
+The core workflow is:
+
+```text
+Capture before → Make a change outside WinDiff → Capture after → Compare → Inspect/export differences
+```
+
+Existing snapshots can also be opened and compared without accessing the live registry.
+
+WinDiff is an independent continuation of the WinViewRs project. It builds upon the inherited
+read-only registry capture engine and is a reimplementation inspired by WinSetView by Les Ferch:
 
 https://github.com/LesFerch/WinSetView
 
-Read `docs/winsetview_rust_project_brief.md` before planning or implementing features.
+`ROADMAP.md` is the authoritative development plan. Read it in full before planning or implementing
+features. The previous WinViewRs/WinSetView milestones are retired; do not continue them.
 
 ## Repository Structure
 
-- `WinViewRs/`: Main Rust project. All new code goes here.
-- `WinSetView-reference/`: Original WinSetView implementation, located in the sibling directory.
+- `crates/winview-core/`: Platform-neutral models, registry traits, decoding, and test support.
+- `crates/winview-registry/`: Windows registry adapter, decoding, and bounded traversal.
+- `crates/winview-app/`: CLI commands, output formatting, and the feature-gated desktop GUI.
+- `docs/`: Historical WinViewRs development records, superseded by `ROADMAP.md`.
+- `ROADMAP.md`: Authoritative WinDiff roadmap and milestone definitions.
 
-The reference repository is strictly read-only. Never modify its files.
+Internal crate names (`winview-core`, `winview-registry`, `winview-app`) are retained temporarily.
+Do not perform a workspace-wide crate or module rename. Use WinDiff as the product name.
+
+## Development Principles
+
+- `ROADMAP.md` is the authoritative development plan; follow its milestones and scope.
+- WinDiff is a read-only registry snapshot comparison utility.
+- Reuse existing registry models, adapters, decoding, traversal, and background workers.
+- Prioritize working features over architecture expansion and visual polish.
+- Keep milestones small and independently reviewable.
+- Preserve existing tests and add focused regression tests for new behavior.
+- Never claim unexecuted verification passed. Report actual command results and test counts.
+- Do not add a new architectural layer solely for hypothetical future features.
 
 ## Engineering Standards
 
@@ -25,30 +52,33 @@ The reference repository is strictly read-only. Never modify its files.
 - Keep changes small, testable, and well documented.
 - Do not introduce dependencies without justification.
 - Use test-driven development where appropriate.
-- Run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test` after implementation.
-- Do not claim tests passed unless they were executed successfully.
+- After implementation, run the applicable verification commands from `ROADMAP.md`
+  (`cargo fmt --all -- --check`, `cargo check --workspace`,
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and the
+  GUI-feature variants when touching GUI or shared code).
+- Do not suppress warnings or remove meaningful tests merely to obtain passing checks.
 
 ## Safety Requirements
 
-- Phase 0 and Phase 1 must remain read-only regarding Windows system configuration.
-- Never modify or delete Windows registry keys during these phases.
-- Never restart or terminate Windows Explorer without explicit approval.
-- Never execute destructive system commands.
-- Future registry-writing features must include backup, validation, and rollback mechanisms.
-- Test system modifications in a disposable Windows virtual machine before using them on a host system.
+- All Windows registry access is read-only. No registry writes or deletions.
+- No Explorer restarts or automatic elevation.
+- No backup restoration or configuration editing.
+- No apply, restore, or reset functionality.
+- Export writes only explicitly selected new local files; never overwrite an existing destination.
+- Captures are not atomic; compare observed state, not a complete event history.
+- Keep capture, import, comparison, and UI resource use bounded. Reject or explicitly mark
+  incomplete data rather than silently truncating it.
 
-## Agentic Development Workflow
+## Privacy
 
-1. Plan before implementing.
-2. Use read-only research subagents to investigate the original implementation.
-3. Define shared interfaces before splitting implementation tasks.
-4. Ask for approval before major architecture changes.
-5. Delegate independent work to separate agents when appropriate.
-6. Use separate Git worktrees for parallel coding tasks.
-7. Do not allow multiple agents to edit the same files simultaneously.
-8. Review and test all changes before merging.
-9. Commit completed milestones with descriptive messages.
-10. Report completed work, tests, assumptions, and remaining issues.
+- Never commit actual captured registry snapshots containing private system information.
+  Captures may contain private paths, tokens, identifiers, and other sensitive data.
+- Use synthetic fixtures for tests and demonstrations.
+- Do not upload snapshots automatically or include them in logs or CI artifacts.
+
+## Cost
+
+- No paid dependencies, services, or automatic overage costs. Ask before spending money.
 
 ## Licensing
 
@@ -56,14 +86,27 @@ WinSetView is licensed under the MIT License.
 
 Preserve the original copyright and license notices for reused or adapted material.
 
-Clearly attribute Les Ferch and distinguish the Rust implementation from the original project.
+Clearly attribute Les Ferch and distinguish WinDiff from the original WinSetView project and from the
+inherited WinViewRs implementation.
+
+## Agentic Development Workflow
+
+1. Plan before implementing.
+2. Define shared interfaces before splitting implementation tasks.
+3. Ask for approval before major architecture changes.
+4. Delegate independent work to separate agents when appropriate.
+5. Use separate Git worktrees for parallel coding tasks.
+6. Do not allow multiple agents to edit the same files simultaneously.
+7. Review and test all changes before merging.
+8. Commit completed milestones with descriptive messages.
+9. Push only to the WinDiff origin repository; never push to WinViewRs.
+10. Report completed work, tests, assumptions, and remaining issues.
 
 ## Current Milestone
 
-Phase 0: Complete. Baseline established in `docs/PHASE_0_COMPLETION.md`.
+The active roadmap is `ROADMAP.md`.
 
-Phase 1: Read-only desktop GUI — implementation complete. Automated verification passed at commit `3a36b33`; interactive manual acceptance is pending. Exit audit recorded in `docs/PHASE_1_COMPLETION.md`.
-
-Phase 2: Not authorized. No registry mutation, apply, restore, or reset functionality is permitted until a separate design is approved.
+- WD-000 — Establish the pivot baseline.
+- WD-001 — Compare existing JSON snapshots via CLI (next).
 
 No registry modifications are authorized.

@@ -123,7 +123,7 @@ mod cli_tests {
         let stdout = String::from_utf8(output.stdout).expect("Expected UTF-8 output");
 
         for expected in [
-            "WinViewRs Inspection Snapshot",
+            "WinDiff Inspection Snapshot",
             "Captured at:",
             "Status:",
             "HKCU Folder Types:",

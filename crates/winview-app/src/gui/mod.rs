@@ -35,7 +35,7 @@ pub fn run_gui() -> anyhow::Result<()> {
     };
 
     eframe::run_native(
-        "WinViewRs",
+        "WinDiff",
         options,
         Box::new(|_creation_context| Ok(Box::new(app::WinViewApp::default()))),
     )

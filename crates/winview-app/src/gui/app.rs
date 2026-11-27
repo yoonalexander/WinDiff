@@ -87,7 +87,7 @@ impl WinViewApp {
 
             // Application title
             ui.label(
-                egui::RichText::new("WinViewRs")
+                egui::RichText::new("WinDiff")
                     .size(22.0)
                     .strong()
                     .color(colors.text),
@@ -159,7 +159,7 @@ impl WinViewApp {
         ui.horizontal_wrapped(|ui| {
             ui.add_space(8.0);
             ui.label(
-                egui::RichText::new("WinViewRs")
+                egui::RichText::new("WinDiff")
                     .size(18.0)
                     .strong()
                     .color(colors.text),

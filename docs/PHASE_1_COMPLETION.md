@@ -1,5 +1,10 @@
 # Phase 1 Completion Report
 
+> **⚠️ SUPERSEDED HISTORICAL RECORD.** This is an inherited WinViewRs development record, retained
+> for history and attribution only. It is **not** the active plan. The authoritative development plan
+> is [`ROADMAP.md`](../ROADMAP.md) (WinDiff). Do not continue the retired WinViewRs/WinSetView
+> milestones from this document.
+
 WinViewRs — Phase 1 Exit Audit (Milestone 1.9a)
 
 ## 1. Baseline and review status
