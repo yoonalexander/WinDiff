@@ -91,6 +91,12 @@ fn write_text(report: &ComparisonReport<'_>, writer: &mut impl Write) -> Result<
         writer,
         "Registry view: not recorded in legacy snapshots; 32/64-bit views are not distinguished."
     )?;
+    if report.incomplete {
+        writeln!(
+            writer,
+            "Processing: INCOMPLETE — observations nested beyond the depth limit were omitted."
+        )?;
+    }
     writeln!(writer)?;
 
     let counts = &report.counts;
@@ -141,25 +147,38 @@ fn write_text(report: &ComparisonReport<'_>, writer: &mut impl Write) -> Result<
 }
 
 fn write_side(writer: &mut impl Write, label: &str, side: &SideValue<'_>) -> Result<()> {
-    match side {
-        SideValue::Observed(raw) => {
-            write!(writer, "      {label}: {}", render_observation(raw))?;
+    write!(writer, "      {label}: ")?;
+    let mut parts: Vec<String> = Vec::new();
+    if side.observations.len() == 1 {
+        parts.push(render_observation(side.observations[0]));
+    } else if side.observations.len() > 1 {
+        parts.push(format!(
+            "CONFLICTING ({} successful observations)",
+            side.observations.len()
+        ));
+        for raw in &side.observations {
+            parts.push(format!("- {}", render_observation(raw)));
         }
-        SideValue::Conflict(raws) => {
-            write!(
-                writer,
-                "      {label}: CONFLICTING ({} observations)",
-                raws.len()
-            )?;
-            for raw in raws {
-                write!(writer, "\n        - {}", render_observation(raw))?;
-            }
-        }
-        SideValue::Absent => write!(writer, "      {label}: <absent; ValueNotFound>")?,
-        SideValue::Failed(error) => write!(writer, "      {label}: <read failed: {error:?}>")?,
-        SideValue::Missing => write!(writer, "      {label}: <no observation>")?,
     }
-    writeln!(writer)?;
+    if side.absent {
+        parts.push("<absent; ValueNotFound>".to_string());
+    }
+    if let Some((first, rest)) = side.failures.split_first() {
+        parts.push(format!("<read failed: {first:?}>"));
+        for failure in rest {
+            parts.push(format!("- {failure:?}"));
+        }
+    }
+    if side.contradictory {
+        parts.push("<observation contradicted its snapshot context>".to_string());
+    }
+    if side.unresolved {
+        parts.push("<policy path could not be attributed to a hive>".to_string());
+    }
+    if parts.is_empty() {
+        parts.push("<no observation>".to_string());
+    }
+    writeln!(writer, "{}", parts.join("\n        "))?;
     Ok(())
 }
 
@@ -195,14 +214,82 @@ fn hex_preview(bytes: &[u8]) -> String {
     out
 }
 
-fn decoded_preview(value: &winview_core::RegistryValue) -> String {
-    let full = format!("{value:?}");
-    if full.chars().count() > DECODED_PREVIEW_CHARS {
-        let truncated: String = full.chars().take(DECODED_PREVIEW_CHARS).collect();
-        format!("{truncated}... (truncated)")
+/// Append `text` to `out` within the `remaining` character budget. Returns true
+/// when the budget was exhausted (the text was truncated).
+fn push_bounded(out: &mut String, remaining: &mut usize, text: &str) -> bool {
+    let count = text.chars().count();
+    if count > *remaining {
+        out.extend(text.chars().take(*remaining));
+        *remaining = 0;
+        true
     } else {
-        full
+        out.push_str(text);
+        *remaining -= count;
+        false
     }
+}
+
+fn decoded_preview(value: &winview_core::RegistryValue) -> String {
+    // Render a bounded preview directly from the value instead of formatting the
+    // entire payload (which may be a large binary blob, string, or multi-string)
+    // before truncating it.
+    let mut out = String::new();
+    let mut remaining = DECODED_PREVIEW_CHARS;
+    let mut truncated;
+
+    match value {
+        winview_core::RegistryValue::String(text)
+        | winview_core::RegistryValue::ExpandString(text) => {
+            truncated = push_bounded(&mut out, &mut remaining, text);
+        }
+        winview_core::RegistryValue::Dword(number) => {
+            truncated = push_bounded(&mut out, &mut remaining, &number.to_string());
+        }
+        winview_core::RegistryValue::Qword(number) => {
+            truncated = push_bounded(&mut out, &mut remaining, &number.to_string());
+        }
+        winview_core::RegistryValue::Binary(bytes) => {
+            truncated = push_bounded(&mut out, &mut remaining, "[");
+            for (index, byte) in bytes.iter().enumerate() {
+                if remaining == 0 {
+                    truncated = true;
+                    break;
+                }
+                if index > 0 && !truncated {
+                    truncated = push_bounded(&mut out, &mut remaining, ", ");
+                }
+                if !truncated {
+                    truncated = push_bounded(&mut out, &mut remaining, &byte.to_string());
+                }
+            }
+            if !truncated {
+                truncated = push_bounded(&mut out, &mut remaining, "]");
+            }
+        }
+        winview_core::RegistryValue::MultiString(parts) => {
+            truncated = push_bounded(&mut out, &mut remaining, "[");
+            for (index, part) in parts.iter().enumerate() {
+                if remaining == 0 {
+                    truncated = true;
+                    break;
+                }
+                if index > 0 && !truncated {
+                    truncated = push_bounded(&mut out, &mut remaining, ", ");
+                }
+                if !truncated {
+                    truncated = push_bounded(&mut out, &mut remaining, part);
+                }
+            }
+            if !truncated {
+                truncated = push_bounded(&mut out, &mut remaining, "]");
+            }
+        }
+    }
+
+    if truncated {
+        out.push_str("... (truncated)");
+    }
+    out
 }
 
 fn decoding_status_label(status: &winview_core::DecodingStatus) -> String {
@@ -250,6 +337,40 @@ mod tests {
         assert_eq!(type_name(4), "REG_DWORD");
         assert_eq!(type_name(11), "REG_QWORD");
         assert_eq!(type_name(999), "REG_OTHER(999)");
+    }
+
+    #[test]
+    fn decoded_preview_truncates_large_binary() {
+        let value = winview_core::RegistryValue::Binary(vec![1u8; 1_000_000]);
+        let preview = decoded_preview(&value);
+        assert!(preview.contains("truncated"));
+        // The preview is bounded, not the size of the formatted payload.
+        assert!(preview.len() < DECODED_PREVIEW_CHARS + 64);
+    }
+
+    #[test]
+    fn decoded_preview_truncates_large_string() {
+        let value = winview_core::RegistryValue::String("x".repeat(1_000_000));
+        let preview = decoded_preview(&value);
+        assert!(preview.contains("truncated"));
+        assert!(preview.len() < DECODED_PREVIEW_CHARS + 64);
+    }
+
+    #[test]
+    fn decoded_preview_truncates_large_multi_string() {
+        let value =
+            winview_core::RegistryValue::MultiString((0..10_000).map(|i| i.to_string()).collect());
+        let preview = decoded_preview(&value);
+        assert!(preview.contains("truncated"));
+        assert!(preview.len() < DECODED_PREVIEW_CHARS + 64);
+    }
+
+    #[test]
+    fn decoded_preview_keeps_small_values_intact() {
+        let value = winview_core::RegistryValue::Dword(42);
+        assert_eq!(decoded_preview(&value), "42");
+        let binary = winview_core::RegistryValue::Binary(vec![1, 2, 3]);
+        assert_eq!(decoded_preview(&binary), "[1, 2, 3]");
     }
 
     #[test]

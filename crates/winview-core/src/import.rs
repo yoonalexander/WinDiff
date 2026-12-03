@@ -6,6 +6,9 @@
 // truncating it. It never invents coverage or registry-view metadata.
 
 use crate::model::{FolderTypesSnapshot, InspectionSnapshot, KeySnapshot};
+use serde::de::{self, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
+use std::collections::HashSet;
+use std::fmt;
 use thiserror::Error;
 
 /// Default resource limits for a single imported snapshot.
@@ -70,6 +73,11 @@ pub fn import_snapshot_with_limits(
         });
     }
 
+    // Reject duplicate JSON object keys before deserialization can silently keep
+    // only the last value and drop a captured observation. This is a streaming
+    // pass with O(depth) memory; it never includes key text in diagnostics.
+    reject_duplicate_keys(bytes)?;
+
     let snapshot: InspectionSnapshot = serde_json::from_slice(bytes)?;
 
     let mut counter = Counter {
@@ -131,6 +139,91 @@ impl Counter {
             return Err(SnapshotImportError::TooManyValues {
                 limit: self.limit_values,
             });
+        }
+        Ok(())
+    }
+}
+
+/// Streaming validator that rejects duplicate JSON object keys at any nesting
+/// depth. Duplicate keys would otherwise silently overwrite earlier captured
+/// observations during deserialization. The error message never includes the
+/// key text, so private registry contents are not exposed in diagnostics.
+fn reject_duplicate_keys(bytes: &[u8]) -> Result<(), SnapshotImportError> {
+    let mut deserializer = serde_json::Deserializer::from_slice(bytes);
+    DuplicateKeyValidator.deserialize(&mut deserializer)?;
+    deserializer.end()?;
+    Ok(())
+}
+
+struct DuplicateKeyValidator;
+
+impl<'de> DeserializeSeed<'de> for DuplicateKeyValidator {
+    type Value = ();
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<(), D::Error> {
+        deserializer.deserialize_any(DuplicateKeyVisitor)
+    }
+}
+
+struct DuplicateKeyVisitor;
+
+impl<'de> Visitor<'de> for DuplicateKeyVisitor {
+    type Value = ();
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("any JSON value")
+    }
+
+    fn visit_bool<E>(self, _value: bool) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_i64<E>(self, _value: i64) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_u64<E>(self, _value: u64) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_f64<E>(self, _value: f64) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_str<E>(self, _value: &str) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_string<E>(self, _value: String) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_unit<E>(self) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_none<E>(self) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_some<D: Deserializer<'de>>(self, deserializer: D) -> Result<(), D::Error> {
+        deserializer.deserialize_any(self)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<(), A::Error> {
+        while seq.next_element_seed(DuplicateKeyValidator)?.is_some() {}
+        Ok(())
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<(), A::Error> {
+        let mut seen = HashSet::new();
+        while let Some(key) = map.next_key::<String>()? {
+            if !seen.insert(key) {
+                return Err(de::Error::custom(
+                    "duplicate JSON object key; refusing to silently drop an observation",
+                ));
+            }
+            map.next_value_seed(DuplicateKeyValidator)?;
         }
         Ok(())
     }
@@ -299,5 +392,56 @@ mod tests {
     fn ensure_object_accepts_objects() {
         assert!(ensure_object(&valid_snapshot_json()).is_ok());
         assert!(ensure_object(b"[]").is_err());
+    }
+
+    #[test]
+    fn rejects_duplicate_top_level_keys() {
+        let error = reject_duplicate_keys(br#"{"a": 1, "a": 2}"#).unwrap_err();
+        let message = error.to_string();
+        assert!(message.contains("duplicate JSON object key"));
+        // The duplicate key text must not leak into diagnostics.
+        assert!(!message.contains("\"a\""));
+    }
+
+    #[test]
+    fn rejects_duplicate_nested_keys() {
+        let error = reject_duplicate_keys(br#"{"outer": {"inner": 1, "inner": 2}}"#).unwrap_err();
+        assert!(error.to_string().contains("duplicate JSON object key"));
+    }
+
+    #[test]
+    fn accepts_unique_keys() {
+        assert!(reject_duplicate_keys(br#"{"a": 1, "b": [1, 2, 3], "c": {"d": null}}"#).is_ok());
+    }
+
+    #[test]
+    fn import_rejects_duplicate_value_keys() {
+        let text = String::from_utf8(valid_snapshot_json()).unwrap();
+        let corrupted = text.replace("\"values\":{", "\"values\":{\"Dup\":null,\"Dup\":null,");
+        let error = import_snapshot(corrupted.as_bytes()).unwrap_err();
+        assert!(matches!(error, SnapshotImportError::Json(_)));
+        assert!(error.to_string().contains("duplicate JSON object key"));
+    }
+
+    #[test]
+    fn malformed_registry_payload_is_preserved() {
+        // A structurally valid snapshot whose value payload is malformed must
+        // still import; the malformed payload stays a raw observation.
+        let text = String::from_utf8(valid_snapshot_json()).unwrap();
+        let corrupted = text.replace(
+            "\"status\":\"Decoded\"",
+            "\"status\":\"Malformed\",\"detail\":{\"reason\":\"bad\"}",
+        );
+        let snapshot =
+            import_snapshot(corrupted.as_bytes()).expect("malformed payload still imports");
+        assert!(snapshot.advanced.values.contains_key("Value"));
+    }
+
+    #[test]
+    fn unknown_fields_are_ignored_for_compatibility() {
+        let text = String::from_utf8(valid_snapshot_json()).unwrap();
+        let extended = text.replace("\"errors\":[]", "\"errors\":[],\"futureField\":123");
+        let snapshot = import_snapshot(extended.as_bytes()).expect("unknown fields ignored");
+        assert!(snapshot.advanced.values.contains_key("Value"));
     }
 }

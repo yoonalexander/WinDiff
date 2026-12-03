@@ -102,15 +102,31 @@ cargo run -p winview-app -- compare before.json after.json --format json
 Behavior and limitations:
 
 - Comparison uses the numeric registry type ID and exact raw bytes; decoded text is explanatory only.
-- Names are matched case-insensitively (Windows-style); original spelling is preserved for display.
+- Names are matched **ASCII case-insensitively**, which is exact for the ASCII range. Non-ASCII names
+  that differ only by case (for example `Straße` vs `Strasse`, or `Ä` vs `ä`) keep **distinct**
+  identities and are reported as uncertain rather than merged; original spelling is preserved for
+  display. This is deliberately narrower than the Win32 invariant upcase table, which cannot be
+  reproduced faithfully in a platform-neutral crate.
 - HKCU and HKLM observations are kept separate; the empty value name is the valid default value.
+- A value is only added/removed when absence is **explicitly evidenced** by a `ValueNotFound` read
+  whose embedded name matches the value's identity. A mismatched or ambiguous `ValueNotFound`, or a
+  failed read, never establishes addition or removal.
+- Observations that contradict their containing snapshot context (wrong hive, key path, or value
+  name) are preserved as evidence but reported as **uncertain**, never as a definite change.
+- Conflicting duplicate observations from overlapping snapshot domains are reported as uncertain, and
+  the provenance (observation sources) of every successful observation is retained per side.
+- Two explicitly absent observations (absent in both snapshots) are reported as **uncertain**, not as
+  unchanged, so they never inflate the unchanged-value count.
 - Legacy snapshots do not record the registry view (32/64-bit) and do not establish complete
   coverage. Unmatched values are reported as **uncertain** rather than added/removed unless absence
-  is explicitly evidenced by a `ValueNotFound` read.
-- Conflicting duplicate observations from overlapping snapshot domains are reported as uncertain.
+  is explicitly evidenced.
 - Capture timestamps and metadata differences are never reported as registry changes.
 - Input is bounded (default 64 MiB per file) and rejected rather than truncated when malformed,
-  unsupported, oversized, or structurally excessive.
+  unsupported, oversized, or structurally excessive. Duplicate JSON object keys are rejected so they
+  cannot silently drop a captured observation; malformed registry *payloads* remain valid raw
+  observations when the containing snapshot is structurally valid.
+- If observations are nested beyond the supported depth (256) the report is explicitly marked
+  **incomplete** in both text and JSON output; observations are never silently discarded.
 
 ## CLI exit codes
 
