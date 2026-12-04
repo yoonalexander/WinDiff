@@ -12,6 +12,7 @@ use winview_core::RegistryReader;
 use super::inspection::InspectionState;
 
 use super::advanced::AdvancedBrowser;
+use super::compare_screen::CompareScreen;
 use super::diagnostics::ErrorPager;
 use super::export::ExportBrowser;
 use super::folder_types::FolderBrowser;
@@ -26,6 +27,7 @@ enum InspectorPage {
     FolderTypes,
     Advanced,
     RegistryDomains,
+    Comparison,
 }
 
 #[derive(Default)]
@@ -37,6 +39,7 @@ pub struct WinViewApp {
     advanced_browser: AdvancedBrowser,
     global_error_pager: ErrorPager,
     export_browser: ExportBrowser,
+    compare_screen: CompareScreen,
     show_export_panel: bool,
     style_configured: bool,
 }
@@ -50,6 +53,9 @@ impl eframe::App for WinViewApp {
 
         self.inspection.poll();
         self.export_browser.poll();
+        if self.page == InspectorPage::Comparison && self.compare_screen.update(ui) {
+            ui.ctx().request_repaint_after(Duration::from_millis(50));
+        }
 
         let available_width = ui.available_width();
         let is_wide = available_width >= WIDE_WINDOW_THRESHOLD;
@@ -72,7 +78,7 @@ impl eframe::App for WinViewApp {
                 self.show_main_content(ui, is_wide);
             });
 
-        if self.export_browser.is_running() {
+        if self.export_browser.is_running() || self.compare_screen.is_job_loading() {
             ui.ctx().request_repaint_after(Duration::from_millis(50));
         }
     }
@@ -108,6 +114,7 @@ impl WinViewApp {
                 (InspectorPage::FolderTypes, "Folder types"),
                 (InspectorPage::Advanced, "Advanced settings"),
                 (InspectorPage::RegistryDomains, "Registry browser"),
+                (InspectorPage::Comparison, "Compare snapshots"),
             ];
 
             for (page, label) in nav_items {
@@ -127,6 +134,12 @@ impl WinViewApp {
 
         // Extract the inspection state kind first to avoid borrow issues
         let state_kind = self.inspection.kind();
+
+        // Comparison page has its own job state; bypass the inspection flow.
+        if self.page == InspectorPage::Comparison {
+            self.compare_screen.show(ui);
+            return;
+        }
 
         match state_kind {
             super::inspection::InspectionStateKind::Idle => {
@@ -176,6 +189,7 @@ impl WinViewApp {
                 (InspectorPage::FolderTypes, "Folder types"),
                 (InspectorPage::Advanced, "Advanced"),
                 (InspectorPage::RegistryDomains, "Registry"),
+                (InspectorPage::Comparison, "Compare"),
             ];
 
             for (page, label) in nav_items {
@@ -302,6 +316,7 @@ impl WinViewApp {
                 InspectorPage::RegistryDomains => {
                     self.registry_browser.show(ui, snapshot);
                 }
+                InspectorPage::Comparison => {}
             });
     }
 

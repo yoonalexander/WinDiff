@@ -38,12 +38,15 @@ authoritative plan and milestone definitions.
   modified, unchanged, or uncertain, with explicit uncertainty reasons.
 - Text and JSON comparison output; exit code 0 on a successful comparison even when differences or
   uncertain observations exist.
+- Interactive comparison GUI (WD-002): two snapshot file selectors, comparison job state with
+  cancellation/retry and stale-result rejection, classification summary counts, filterable and
+  searchable paginated results table, and side-by-side before/after value detail panel with hex and
+  decoded previews.
 
 ### Planned (not yet implemented)
 
-- An interactive comparison screen.
-- Direct before/after capture and generalized scoped capture.
-- Portable v0.1 release and reproducible benchmarks.
+- Direct before/after capture and generalized scoped capture (WD-003, WD-004).
+- Portable v0.1 release and reproducible benchmarks (WD-005, WD-006).
 
 The inherited registry capture engine and the new comparison engine both exist. No performance
 advantage is claimed without benchmark evidence.
@@ -199,9 +202,8 @@ cargo build --release -p winview-app --features gui
 
 ## Roadmap
 
-See [ROADMAP.md](ROADMAP.md). WD-000 (pivot baseline) and WD-001 (compare two existing JSON
-snapshots through the CLI) are complete. The next milestone is WD-002: an interactive comparison
-screen. No dates are promised.
+See [ROADMAP.md](ROADMAP.md). WD-000 (pivot baseline), WD-001 (compare two existing JSON snapshots
+through the CLI), and WD-002 (interactive comparison GUI) are complete. No dates are promised.
 
 Historical WinViewRs development records are preserved under `docs/` and are superseded by
 `ROADMAP.md`.

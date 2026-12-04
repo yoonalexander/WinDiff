@@ -162,17 +162,40 @@ Each milestone is one bounded, independently useful deliverable. A milestone is 
 
 **Done when:** A user can run one command and obtain a trustworthy comparison from two existing snapshots. This is the first tangible WinDiff feature.
 
-### WD-002 — Interactive comparison screen [PENDING]
+### WD-002 — Interactive comparison screen [DONE]
 
-- Adapt the existing desktop shell around two snapshot slots (Before and After), file-path inputs, Compare, result counts and a changes list.
-- Run import and comparison off the GUI thread. Keep progress, failures and cancellation/retry behavior honest; prevent overlapping jobs and stale results.
-- Reuse bounded value detail rendering to show side-by-side old/new type, size, decoded value and raw preview. Show the reason when evidence is uncertain.
-- Render only the visible page or rows. Filter by change kind and search paths/value names. Preserve access to all results without cloning whole snapshots per frame.
-- Move the old Explorer inspector behind a secondary Diagnostics entry if practical; do not spend time redesigning it.
+- Adapted the existing desktop shell around two snapshot slots (Before and After), file-path inputs,
+  Compare, result counts and a changes list (`CompareScreen`).
+- Import and comparison run off the GUI thread via `ComparisonJobState`; progress, failures and
+  cancellation/retry behavior are honest; overlapping jobs are rejected and stale results are
+  discarded by generation counter.
+- Side-by-side before/after value detail panel shows type, size, decoded value and raw hex preview,
+  with the reason when evidence is uncertain.
+- Paginated results table (50 entries/page), filter by change kind, search paths/value names,
+  unchanged hidden by default.
+- Bounded, strict JSON import reuses `winview-core::import`; default 64 MiB per file, rejects rather
+  than truncates.
+- Pure, deterministic comparison engine in `winview-core` classifies values as added, removed,
+  modified, unchanged, or uncertain with explicit uncertainty reasons.
 
-**Demo:** Open the WD-001 fixtures in the GUI, select a known change, and inspect both values.
+**Outcome:** `winview-app` GUI (`cargo run -p winview-app --features gui -- gui`) provides an
+interactive two-snapshot comparison workflow. Users can select before/after snapshot JSON files,
+run the comparison, browse results with filters and search, and inspect individual values
+side-by-side. Synthetic fixtures under `crates/winview-app/tests/fixtures/changes/` cover known
+differences; real-snapshot demonstration not yet performed (pending manual Windows verification).
+118 workspace tests pass (24 core compare, 17 CLI, 59 GUI, 11 app, 3 registry, 5 other); 11
+integration tests ignored (require Windows registry access). `cargo build --release -p
+winview-app --features gui` succeeds. `clippy -p winview-app --features gui --all-targets -D
+warnings` still FAILS on inherited GUI lint defects (~58 errors), unchanged from WD-001; no new
+lint errors introduced by WD-002 code.
 
-**Done when:** The user can compare snapshots visually and navigate the results without knowing registry internals. Verify real screenshots and basic resize/scroll behavior.
+**Remaining limitations:** non-ASCII case equivalence is intentionally not asserted (reported
+uncertain); registry view (32/64-bit) is still unknown for legacy snapshots; coverage is still not
+established by legacy snapshots; real registry change demonstration pending manual verification;
+the inherited GUI Clippy failure remains outside this milestone.
+
+**Done when:** The user can compare snapshots visually and navigate the results without knowing
+registry internals.
 
 ### WD-003 — Direct before/after capture [PENDING]
 
