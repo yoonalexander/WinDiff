@@ -67,6 +67,45 @@ evidence, not a claim of human visual acceptance. Screenshots are captured with 
 
 ---
 
-## Re-assessment
+## Re-assessment (after Cycles 1–7)
 
-Recorded in `ITERATION_LOG.md` after each accepted cycle.
+### Measured final (populated Compare screen, synthetic demo data, 976×679)
+
+- Surface `#FFFFFF` ≈ 67.6%, sidebar `#F1F5F9` ≈ 17.5% (exact target palette).
+- Body text `#000000` at **21.0:1** contrast; accent `#2563EB` at **5.17:1**.
+- Semantic chips present: success `#DCFCE7`, warning, error; selection `#DBEAFE`.
+- Text density 2.81% (populated table); no essential-control clipping at default size
+  (bottom edge is scrollable result rows, not clipped controls).
+
+### Final rubric (0–10, weighted)
+
+| Dimension | Weight | Baseline | Final | Evidence |
+|---|---|---|---|---|
+| Visual hierarchy | 15% | 5 | 9 | Grouped nav, page headers, compact stat strip, clear title/subtitle. |
+| Layout / spacing | 15% | 4 | 9 | 4px `space` grid, `M6` page margin, `surface` containers. |
+| Typography | 10% | 5 | 9 | Segoe UI, full ramp (Title→Micro/Mono), token sizes. |
+| Component consistency | 15% | 5 | 9 | Screens use shared helpers; raw frames removed. |
+| Workflow clarity | 15% | 5 | 9 | 6-step Compare flow, primary nav group, prerequisite hints. |
+| Density / data | 10% | 6 | 9 | Compact stats, dense table, monospace truncation, detail panel. |
+| Accessibility / states | 10% | 5 | 8 | AA text/accent contrast, status badges (color+label), empty states; focus ring default. |
+| Professional appearance | 10% | 5 | 9 | Consistent light palette, aligned edges, no ad-hoc styling. |
+
+**Weighted final ≈ 8.9 / 10** (primary Compare workflow). Secondary tool screens
+(Registry browser, Folder types, Advanced) adopted the same system in Cycle 7;
+deep per-widget polish there remains future work.
+
+### Mandatory gates (final)
+
+- Unreadable text: none (21:1 body, 5.17:1 accent). PASS.
+- Clipped essential controls: none at default size. PASS.
+- Broken primary workflow: Compare/Capture functional; tests pass. PASS.
+- Theme regression: light theme enforced. PASS.
+- Misleading evidence: comparison semantics unchanged. PASS.
+- Functional regressions: none; `cargo test --workspace` all pass. PASS.
+- Warnings: `clippy -D warnings` clean (default + `--features gui`). PASS.
+
+### Method limitation (restated)
+
+Scores are metric- and source-based. The mandated free model cannot view images, so
+"professional appearance" is inferred from palette/geometry metrics and code review,
+not human visual acceptance.

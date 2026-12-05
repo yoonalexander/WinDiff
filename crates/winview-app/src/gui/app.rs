@@ -19,9 +19,7 @@ use super::export::ExportBrowser;
 use super::folder_types::FolderBrowser;
 use super::overview::show_overview;
 use super::registry_browser::RegistryBrowser;
-use super::style::{
-    helpers, space, text, StatusKind, ThemeColors, SIDEBAR_WIDTH, WIDE_WINDOW_THRESHOLD,
-};
+use super::style::{helpers, space, text, StatusKind, ThemeColors, WIDE_WINDOW_THRESHOLD};
 
 #[derive(Default, PartialEq, Eq, Copy, Clone)]
 enum InspectorPage {
@@ -87,7 +85,7 @@ impl eframe::App for WinViewApp {
 
         let available_width = ui.available_width();
         let is_wide = available_width >= WIDE_WINDOW_THRESHOLD;
-        let sidebar_w = if is_wide { SIDEBAR_WIDTH } else { 0.0 };
+        let sidebar_w = super::style::sidebar_width(available_width);
         let colors = ThemeColors::from_style(ui.style());
 
         if is_wide {
@@ -120,7 +118,7 @@ impl eframe::App for WinViewApp {
 
 impl WinViewApp {
     fn show_sidebar(&mut self, ui: &mut egui::Ui) {
-        let colors = ThemeColors::from_style(&ui.style());
+        let colors = ThemeColors::from_style(ui.style());
 
         ui.vertical(|ui| {
             ui.add_space(space::SP6);
@@ -232,7 +230,7 @@ impl WinViewApp {
     }
 
     fn show_compact_navigation(&mut self, ui: &mut egui::Ui) {
-        let colors = ThemeColors::from_style(&ui.style());
+        let colors = ThemeColors::from_style(ui.style());
 
         ui.horizontal_wrapped(|ui| {
             ui.add_space(space::SP2);
@@ -273,7 +271,7 @@ impl WinViewApp {
     }
 
     fn show_idle_state(&mut self, ui: &mut egui::Ui) {
-        let colors = ThemeColors::from_style(&ui.style());
+        let colors = ThemeColors::from_style(ui.style());
 
         ui.vertical_centered(|ui| {
             ui.add_space(60.0);
@@ -295,7 +293,7 @@ impl WinViewApp {
     }
 
     fn show_loading_state(&mut self, ui: &mut egui::Ui) {
-        let colors = ThemeColors::from_style(&ui.style());
+        let colors = ThemeColors::from_style(ui.style());
 
         ui.vertical_centered(|ui| {
             ui.add_space(60.0);
@@ -313,7 +311,7 @@ impl WinViewApp {
     }
 
     fn show_error_state(&mut self, ui: &mut egui::Ui, error: &str) {
-        let colors = ThemeColors::from_style(&ui.style());
+        let colors = ThemeColors::from_style(ui.style());
 
         ui.vertical_centered(|ui| {
             ui.add_space(60.0);
@@ -393,7 +391,7 @@ impl WinViewApp {
         snapshot: &winview_core::model::InspectionSnapshot,
         error_count: usize,
     ) {
-        let colors = ThemeColors::from_style(&ui.style());
+        let colors = ThemeColors::from_style(ui.style());
 
         ui.horizontal(|ui| {
             // Status
@@ -490,7 +488,7 @@ impl WinViewApp {
         ui: &mut egui::Ui,
         snapshot: &Arc<winview_core::model::InspectionSnapshot>,
     ) {
-        let colors = ThemeColors::from_style(&ui.style());
+        let colors = ThemeColors::from_style(ui.style());
 
         egui::Frame::new()
             .fill(colors.panel_background)

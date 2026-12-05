@@ -21,7 +21,7 @@ pub(super) struct DomainOverview {
 }
 
 #[derive(Clone)]
-pub(super) struct InspectionOverview {
+pub struct InspectionOverview {
     pub(super) metadata: [(&'static str, String); 5],
 
     pub(super) domains: [DomainOverview; 7],
@@ -137,13 +137,13 @@ fn infer_windows_family(
     let product_lower = product_name.map(|s| s.to_lowercase());
     let is_server = product_lower
         .as_deref()
-        .map_or(false, |s| s.contains("server"));
+        .is_some_and(|s| s.contains("server"));
     let is_windows_10 = product_lower
         .as_deref()
-        .map_or(false, |s| s.contains("windows 10"));
+        .is_some_and(|s| s.contains("windows 10"));
     let is_windows_11_product = product_lower
         .as_deref()
-        .map_or(false, |s| s.contains("windows 11"));
+        .is_some_and(|s| s.contains("windows 11"));
 
     // Conservative classification: only recognize known client builds
     if is_windows_11_build && !is_server {
@@ -162,7 +162,7 @@ fn infer_windows_family(
 
 pub(super) fn show_overview(ui: &mut egui::Ui, overview: &InspectionOverview) {
     use super::style::{space, text};
-    let colors = super::style::ThemeColors::from_style(&ui.style());
+    let colors = super::style::ThemeColors::from_style(ui.style());
 
     let status_text = match overview.metadata[3].1.as_str() {
         "RtlGetVersion" | "Registry fallback" => "Complete",
@@ -201,6 +201,15 @@ pub(super) fn show_overview(ui: &mut egui::Ui, overview: &InspectionOverview) {
         });
     });
 
+    if !overview.has_observations {
+        ui.add_space(space::SP2);
+        ui.label(
+            egui::RichText::new("No successful observations were recorded in this snapshot.")
+                .size(text::MICRO)
+                .color(colors.warning),
+        );
+    }
+
     ui.add_space(space::SP4);
 
     // Windows information.
@@ -232,7 +241,7 @@ pub(super) fn show_overview(ui: &mut egui::Ui, overview: &InspectionOverview) {
                     },
                 );
                 if family == WindowsFamily::Windows11
-                    && product_name.map_or(false, |p| p.to_lowercase().contains("windows 10"))
+                    && product_name.is_some_and(|p| p.to_lowercase().contains("windows 10"))
                 {
                     ui.add_space(space::SP2);
                     ui.label(

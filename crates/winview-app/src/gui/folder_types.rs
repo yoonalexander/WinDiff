@@ -10,16 +10,13 @@ use winview_core::RootKey;
 
 use super::diagnostics::ErrorPager;
 use super::style::helpers;
-use super::style::{
-    StatusKind, FOLDER_LIST_MAX_WIDTH, FOLDER_LIST_MIN_WIDTH, FOLDER_LIST_WIDTH,
-    WIDE_WINDOW_THRESHOLD,
-};
+use super::style::{StatusKind, WIDE_WINDOW_THRESHOLD};
 
 const FOLDERS_PER_PAGE: usize = 25;
 const TEXT_PREVIEW_CHARS: usize = 160;
 
 #[derive(Default, Clone)]
-pub(super) struct FolderTypesIndex {
+pub struct FolderTypesIndex {
     hkcu: Vec<String>,
     hklm: Vec<String>,
 }
@@ -200,14 +197,19 @@ impl FolderBrowser {
         snapshot: &InspectionSnapshot,
         index: &FolderTypesIndex,
     ) {
-        let colors = super::style::ThemeColors::from_style(&ui.style());
+        let colors = super::style::ThemeColors::from_style(ui.style());
         let available_width = ui.available_width();
         let is_wide = available_width >= WIDE_WINDOW_THRESHOLD;
 
-        helpers::section_heading(ui, "Folder types");
+        helpers::page_header(
+            ui,
+            "Folder types",
+            "Captured HKCU and HKLM FolderTypes entries. \
+             Read-only; reflects the captured snapshot.",
+        );
 
         // Hive selector
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let hklm_selected = self.root == RootKey::Hklm;
             if helpers::nav_item_small(ui, hklm_selected, "System defaults (HKLM)").clicked() {
                 self.select_root(RootKey::Hklm);
@@ -348,7 +350,7 @@ impl FolderBrowser {
 
         if is_wide {
             // Master-detail layout
-            let list_width = FOLDER_LIST_WIDTH.clamp(FOLDER_LIST_MIN_WIDTH, FOLDER_LIST_MAX_WIDTH);
+            let list_width = super::style::folder_list_width(available_width);
 
             egui::Panel::left("folder_list_panel")
                 .exact_size(list_width)
@@ -397,7 +399,7 @@ impl FolderBrowser {
         guids: &[String],
         folder_types: &FolderTypesSnapshot,
     ) {
-        let colors = super::style::ThemeColors::from_style(&ui.style());
+        let colors = super::style::ThemeColors::from_style(ui.style());
 
         for guid in guids {
             let Some(folder) = folder_types.types.get(guid) else {
@@ -462,7 +464,7 @@ impl FolderBrowser {
     }
 
     fn show_details(&mut self, ui: &mut egui::Ui, snapshot: &InspectionSnapshot) {
-        let colors = super::style::ThemeColors::from_style(&ui.style());
+        let colors = super::style::ThemeColors::from_style(ui.style());
 
         let Some(folder) = self.selected_folder(snapshot) else {
             self.selected_value = None;
@@ -1280,7 +1282,7 @@ mod tests {
 
     #[test]
     fn folder_search_filters_by_guid_and_name() {
-        let mut snapshot = snapshot_with_folder_types();
+        let snapshot = snapshot_with_folder_types();
         let index = FolderTypesIndex::from_snapshot(&snapshot);
 
         let mut browser = FolderBrowser::default();
@@ -1315,7 +1317,7 @@ mod tests {
 
     #[test]
     fn folder_search_resets_selection_and_pagination() {
-        let mut snapshot = snapshot_with_folder_types();
+        let snapshot = snapshot_with_folder_types();
         let index = FolderTypesIndex::from_snapshot(&snapshot);
 
         let mut browser = FolderBrowser::default();
@@ -1335,7 +1337,7 @@ mod tests {
     #[test]
     fn folder_search_preserves_duplicate_guids_across_hives() {
         // GUID-A exists in both HKCU and HKLM with different canonical names
-        let mut snapshot = snapshot_with_folder_types();
+        let snapshot = snapshot_with_folder_types();
         let index = FolderTypesIndex::from_snapshot(&snapshot);
 
         let mut browser = FolderBrowser::default();

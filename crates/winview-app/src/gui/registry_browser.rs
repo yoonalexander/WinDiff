@@ -222,14 +222,20 @@ impl RegistryBrowser {
     }
 
     pub(super) fn show(&mut self, ui: &mut egui::Ui, snapshot: &InspectionSnapshot) {
-        let colors = ThemeColors::from_style(&ui.style());
+        use super::style::space;
+        let colors = ThemeColors::from_style(ui.style());
         let available_width = ui.available_width();
         let is_wide = available_width >= WIDE_WINDOW_THRESHOLD;
 
-        helpers::section_heading(ui, "Registry browser");
+        helpers::page_header(
+            ui,
+            "Registry browser",
+            "Browse captured registry keys and values by domain. \
+             Read-only; reflects the captured snapshot, not live state.",
+        );
 
         // Domain selector
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             for d in RegistryDomain::all() {
                 if helpers::nav_item_small(ui, self.domain == d, d.label()).clicked() {
                     self.select_domain(d);
@@ -237,7 +243,7 @@ impl RegistryBrowser {
             }
         });
 
-        ui.add_space(8.0);
+        ui.add_space(space::SP3);
 
         let roots = self.domain.roots(snapshot);
 
@@ -250,11 +256,12 @@ impl RegistryBrowser {
 
         // Navigation buttons
         ui.horizontal(|ui| {
-            if ui.button("Roots").clicked() {
+            if ui.add(helpers::secondary_button("Roots")).clicked() {
                 self.go_to_roots();
             }
+            ui.add_space(space::SP2);
             if ui
-                .add_enabled(!self.path.is_empty(), egui::Button::new("Up"))
+                .add_enabled(!self.path.is_empty(), helpers::ghost_button("Up"))
                 .clicked()
             {
                 self.go_up();
@@ -465,7 +472,7 @@ impl RegistryBrowser {
         entries: &[(&String, &KeySnapshot)],
         at_roots: bool,
     ) {
-        let colors = ThemeColors::from_style(&ui.style());
+        let colors = ThemeColors::from_style(ui.style());
 
         for (key_str, snap) in entries {
             let preview = if at_roots {
@@ -481,7 +488,6 @@ impl RegistryBrowser {
                     egui::Sense::click(),
                 );
 
-                let selected = false; // No single selection for keys, click navigates
                 let bg = if response.hovered() {
                     colors.accent.gamma_multiply(0.06)
                 } else {
@@ -505,7 +511,7 @@ impl RegistryBrowser {
                 ui.painter().text(
                     meta_pos,
                     egui::Align2::LEFT_TOP,
-                    &format!(
+                    format!(
                         "Values: {} | Subkeys: {} | Errors: {}",
                         snap.values.len(),
                         snap.subkeys.len(),
@@ -531,7 +537,7 @@ impl RegistryBrowser {
         value_map: &BTreeMap<String, ValueReadResult>,
         at_roots: bool,
     ) {
-        let colors = ThemeColors::from_style(&ui.style());
+        let colors = ThemeColors::from_style(ui.style());
 
         ui.horizontal(|ui| {
             ui.heading("Values");
@@ -684,13 +690,13 @@ impl RegistryBrowser {
                             ui.add_space(4.0);
                             ui.horizontal(|ui| {
                                 ui.label(
-                                    egui::RichText::new(&format!("Type ID: {}", meta.type_id))
+                                    egui::RichText::new(format!("Type ID: {}", meta.type_id))
                                         .size(11.0)
                                         .color(colors.text_secondary),
                                 );
                                 ui.add_space(16.0);
                                 ui.label(
-                                    egui::RichText::new(&format!("Size: {}", meta.payload_size))
+                                    egui::RichText::new(format!("Size: {}", meta.payload_size))
                                         .size(11.0)
                                         .color(colors.text_secondary),
                                 );

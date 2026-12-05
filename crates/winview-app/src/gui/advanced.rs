@@ -7,7 +7,7 @@ use winview_core::model::{DecodingStatus, KeySnapshot, ReadError, RegistryValue,
 use winview_core::registry::keys::{advanced_values::*, paths::ADVANCED};
 
 use super::style::helpers;
-use super::style::{StatusKind, ThemeColors, WIDE_WINDOW_THRESHOLD};
+use super::style::{ThemeColors, WIDE_WINDOW_THRESHOLD};
 
 const SETTINGS: [(&str, &str); 7] = [
     (HIDE_FILE_EXT, "File name extensions"),
@@ -91,37 +91,37 @@ impl AdvancedBrowser {
     }
 
     pub(super) fn show(&mut self, ui: &mut egui::Ui, advanced: &KeySnapshot) {
-        let colors = ThemeColors::from_style(&ui.style());
+        use super::style::{space, text};
+        let colors = ThemeColors::from_style(ui.style());
         let available_width = ui.available_width();
         let is_wide = available_width >= WIDE_WINDOW_THRESHOLD;
 
-        helpers::section_heading(ui, "Advanced Explorer settings");
+        helpers::page_header(
+            ui,
+            "Advanced Explorer settings",
+            "Recorded registry values under the Explorer Advanced key. \
+             These may not represent effective Explorer settings.",
+        );
 
-        ui.label(
-            egui::RichText::new(format!("HKCU\\{ADVANCED}"))
-                .size(12.0)
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new(format!("HKCU\\{ADVANCED}"))
+                    .size(text::SMALL)
+                    .family(egui::FontFamily::Monospace)
+                    .color(colors.text_secondary),
+            );
+            ui.add_space(space::SP4);
+            ui.label(
+                egui::RichText::new(format!(
+                    "Key-level recorded errors: {}",
+                    advanced.read_errors.len()
+                ))
+                .size(text::SMALL)
                 .color(colors.text_secondary),
-        );
+            );
+        });
 
-        ui.label(
-            egui::RichText::new(format!(
-                "Key-level recorded errors: {}",
-                advanced.read_errors.len()
-            ))
-            .size(12.0)
-            .color(colors.text_secondary),
-        );
-
-        ui.small(
-            egui::RichText::new(
-                "Recorded registry values only. \
-                 These may not represent effective \
-                 Explorer settings.",
-            )
-            .color(colors.text_secondary),
-        );
-
-        ui.add_space(8.0);
+        ui.add_space(space::SP3);
 
         if is_wide {
             // Wide layout: three columns with explicit widths
@@ -131,16 +131,17 @@ impl AdvancedBrowser {
             self.show_narrow_cards(ui, advanced);
         }
 
-        ui.add_space(8.0);
+        ui.add_space(space::SP3);
 
-        ui.small(
+        ui.label(
             egui::RichText::new(
                 "Not captured may indicate an absent key, \
                  an inspection limitation, or an omitted \
                  observation. Missing values do not \
                  imply disabled settings.",
             )
-            .color(colors.text_secondary),
+            .size(text::MICRO)
+            .color(colors.text_muted),
         );
 
         if let Some(name) = self.selected_value {
@@ -221,7 +222,7 @@ impl AdvancedBrowser {
                             ui.label(
                                 egui::RichText::new(row.name)
                                     .size(11.0)
-                                    .color(ThemeColors::from_style(&ui.style()).text_secondary),
+                                    .color(ThemeColors::from_style(ui.style()).text_secondary),
                             );
                         },
                     );
@@ -232,9 +233,9 @@ impl AdvancedBrowser {
                         egui::Layout::left_to_right(egui::Align::Center),
                         |ui| {
                             let value_color = if row.value == "Unavailable" {
-                                ThemeColors::from_style(&ui.style()).text_secondary
+                                ThemeColors::from_style(ui.style()).text_secondary
                             } else {
-                                ThemeColors::from_style(&ui.style()).text
+                                ThemeColors::from_style(ui.style()).text
                             };
                             ui.label(
                                 egui::RichText::new(&row.value)
@@ -250,11 +251,11 @@ impl AdvancedBrowser {
                         egui::Layout::left_to_right(egui::Align::Center),
                         |ui| {
                             let status_color = match row.status {
-                                "Captured" => ThemeColors::from_style(&ui.style()).success,
+                                "Captured" => ThemeColors::from_style(ui.style()).success,
                                 "Not captured" => {
-                                    ThemeColors::from_style(&ui.style()).text_secondary
+                                    ThemeColors::from_style(ui.style()).text_secondary
                                 }
-                                _ => ThemeColors::from_style(&ui.style()).warning,
+                                _ => ThemeColors::from_style(ui.style()).warning,
                             };
                             ui.label(
                                 egui::RichText::new(row.status)
@@ -270,64 +271,59 @@ impl AdvancedBrowser {
     }
 
     fn show_narrow_cards(&mut self, ui: &mut egui::Ui, advanced: &KeySnapshot) {
-        let colors = ThemeColors::from_style(&ui.style());
+        let colors = ThemeColors::from_style(ui.style());
 
         for row in advanced_rows(advanced) {
             let selected = self.selected_value == Some(row.name);
 
-            egui::Frame::new()
-                .fill(colors.panel_background)
-                .stroke(egui::Stroke::new(1.0, colors.border))
-                .corner_radius(egui::CornerRadius::same(6))
-                .inner_margin(egui::Margin::symmetric(12, 10))
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        let selectable = ui.selectable_label(
-                            selected,
-                            egui::RichText::new(row.label).size(14.0).strong(),
-                        );
-                        if selectable.clicked() {
-                            self.select_value(row.name);
-                        }
+            helpers::surface(ui, |ui| {
+                ui.horizontal(|ui| {
+                    let selectable = ui.selectable_label(
+                        selected,
+                        egui::RichText::new(row.label).size(14.0).strong(),
+                    );
+                    if selectable.clicked() {
+                        self.select_value(row.name);
+                    }
 
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let status_color = match row.status {
-                                "Captured" => colors.success,
-                                "Not captured" => colors.text_secondary,
-                                _ => colors.warning,
-                            };
-                            ui.label(
-                                egui::RichText::new(row.status)
-                                    .size(12.0)
-                                    .color(status_color)
-                                    .strong(),
-                            );
-                        });
-                    });
-
-                    ui.add_space(4.0);
-
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            egui::RichText::new(row.name)
-                                .size(11.0)
-                                .color(colors.text_secondary)
-                                .monospace(),
-                        );
-                        ui.add_space(8.0);
-
-                        let value_color = if row.value == "Unavailable" {
-                            colors.text_secondary
-                        } else {
-                            colors.text
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let status_color = match row.status {
+                            "Captured" => colors.success,
+                            "Not captured" => colors.text_secondary,
+                            _ => colors.warning,
                         };
                         ui.label(
-                            egui::RichText::new(&row.value)
-                                .size(13.0)
-                                .color(value_color),
+                            egui::RichText::new(row.status)
+                                .size(12.0)
+                                .color(status_color)
+                                .strong(),
                         );
                     });
                 });
+
+                ui.add_space(4.0);
+
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new(row.name)
+                            .size(11.0)
+                            .color(colors.text_secondary)
+                            .monospace(),
+                    );
+                    ui.add_space(8.0);
+
+                    let value_color = if row.value == "Unavailable" {
+                        colors.text_secondary
+                    } else {
+                        colors.text
+                    };
+                    ui.label(
+                        egui::RichText::new(&row.value)
+                            .size(13.0)
+                            .color(value_color),
+                    );
+                });
+            });
 
             ui.add_space(8.0);
         }

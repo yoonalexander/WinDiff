@@ -31,17 +31,12 @@ pub mod palette {
 
     /// Primary accent (blue).
     pub const ACCENT: Color32 = Color32::from_rgb(0x25, 0x63, 0xEB);
-    pub const ACCENT_HOVER: Color32 = Color32::from_rgb(0x1D, 0x4E, 0xD8);
-    pub const ACCENT_PRESSED: Color32 = Color32::from_rgb(0x1E, 0x40, 0xAF);
     /// Selected row / selected navigation fill.
     pub const SELECTION: Color32 = Color32::from_rgb(0xDB, 0xEA, 0xFE);
     /// Subtle hover fill.
     pub const HOVER: Color32 = Color32::from_rgb(0xEF, 0xF6, 0xFF);
     /// Keyboard focus indicator.
     pub const FOCUS: Color32 = Color32::from_rgb(0x25, 0x63, 0xEB);
-
-    pub const DISABLED_BG: Color32 = Color32::from_rgb(0xF1, 0xF5, 0xF9);
-    pub const DISABLED_TEXT: Color32 = Color32::from_rgb(0x94, 0xA3, 0xB8);
 
     /// Success / added.
     pub const SUCCESS: Color32 = Color32::from_rgb(0x15, 0x80, 0x3D);
@@ -61,7 +56,6 @@ pub mod palette {
 
     /// Backwards-compatible aliases used by older call sites.
     pub const BACKGROUND: Color32 = SURFACE;
-    pub const SURFACE_ALT: Color32 = CANVAS;
 }
 
 /// 4px spacing grid.
@@ -70,10 +64,8 @@ pub mod space {
     pub const SP2: f32 = 8.0;
     pub const SP3: f32 = 12.0;
     pub const SP4: f32 = 16.0;
-    pub const SP5: f32 = 20.0;
     pub const SP6: f32 = 24.0;
     pub const SP8: f32 = 32.0;
-    pub const SP12: f32 = 48.0;
 
     /// Integer margin tokens (egui `Margin` uses `i8`).
     pub const M1: i8 = 4;
@@ -81,9 +73,6 @@ pub mod space {
     pub const M3: i8 = 12;
     pub const M4: i8 = 16;
     pub const M6: i8 = 24;
-
-    /// Standard page margin.
-    pub const PAGE: f32 = SP6;
 }
 
 /// Semantic type scale (points at 1.0 scale).
@@ -101,20 +90,11 @@ pub mod text {
     pub fn title() -> FontId {
         FontId::new(TITLE, FontFamily::Proportional)
     }
-    pub fn subtitle() -> FontId {
-        FontId::new(SUBTITLE, FontFamily::Proportional)
-    }
-    pub fn section() -> FontId {
-        FontId::new(SECTION, FontFamily::Proportional)
-    }
     pub fn body() -> FontId {
         FontId::new(BODY, FontFamily::Proportional)
     }
     pub fn small() -> FontId {
         FontId::new(SMALL, FontFamily::Proportional)
-    }
-    pub fn micro() -> FontId {
-        FontId::new(MICRO, FontFamily::Proportional)
     }
     pub fn mono() -> FontId {
         FontId::new(MONO, FontFamily::Monospace)
@@ -274,19 +254,15 @@ pub fn configure_style(ctx: &egui::Context) {
 pub struct ThemeColors {
     pub background: egui::Color32,
     pub canvas: egui::Color32,
-    pub surface: egui::Color32,
     pub sidebar: egui::Color32,
     pub panel_background: egui::Color32,
     pub text: egui::Color32,
     pub text_secondary: egui::Color32,
     pub text_muted: egui::Color32,
     pub border: egui::Color32,
-    pub control_border: egui::Color32,
     pub accent: egui::Color32,
-    pub accent_hover: egui::Color32,
     pub selection: egui::Color32,
     pub hover: egui::Color32,
-    pub focus: egui::Color32,
     pub success: egui::Color32,
     pub warning: egui::Color32,
     pub error: egui::Color32,
@@ -301,19 +277,15 @@ impl ThemeColors {
         Self {
             background: p::SURFACE,
             canvas: p::CANVAS,
-            surface: p::SURFACE,
             sidebar: p::SIDEBAR,
             panel_background: p::SURFACE,
             text: p::TEXT,
             text_secondary: p::TEXT_SECONDARY,
             text_muted: p::TEXT_MUTED,
             border: p::BORDER,
-            control_border: p::CONTROL_BORDER,
             accent: p::ACCENT,
-            accent_hover: p::ACCENT_HOVER,
             selection: p::SELECTION,
             hover: p::HOVER,
-            focus: p::FOCUS,
             success: p::SUCCESS,
             warning: p::WARNING,
             error: p::ERROR,
@@ -369,39 +341,6 @@ pub mod helpers {
                     .color(colors.text_muted),
             );
         });
-    }
-
-    /// Compact summary card (transitional; prefer `stat` for dense layouts).
-    pub fn summary_card(ui: &mut egui::Ui, title: &str, value: &str, subtitle: Option<&str>) {
-        let colors = ThemeColors::from_style(ui.style());
-        egui::Frame::new()
-            .fill(colors.surface)
-            .stroke(egui::Stroke::new(1.0, colors.border))
-            .corner_radius(radius::md())
-            .inner_margin(egui::Margin::symmetric(space::M4, space::M3))
-            .show(ui, |ui| {
-                ui.vertical(|ui| {
-                    ui.label(
-                        egui::RichText::new(title)
-                            .size(text::SMALL)
-                            .color(colors.text_muted),
-                    );
-                    ui.add_space(space::SP1);
-                    ui.label(
-                        egui::RichText::new(value)
-                            .size(22.0)
-                            .strong()
-                            .color(colors.text),
-                    );
-                    if let Some(sub) = subtitle {
-                        ui.label(
-                            egui::RichText::new(sub)
-                                .size(text::MICRO)
-                                .color(colors.text_muted),
-                        );
-                    }
-                });
-            });
     }
 
     /// A compact colored statistic with a count and label, fixed min width.
@@ -462,36 +401,6 @@ pub mod helpers {
         ui.add_space(space::SP4);
     }
 
-    /// Render a page header with right-aligned action widgets.
-    pub fn page_header_actions(
-        ui: &mut egui::Ui,
-        title: &str,
-        description: &str,
-        actions: impl FnOnce(&mut egui::Ui),
-    ) {
-        let colors = ThemeColors::from_style(ui.style());
-        ui.horizontal(|ui| {
-            ui.vertical(|ui| {
-                ui.label(
-                    egui::RichText::new(title)
-                        .size(text::TITLE)
-                        .strong()
-                        .color(colors.text),
-                );
-                ui.add_space(space::SP1);
-                ui.label(
-                    egui::RichText::new(description)
-                        .size(text::BODY)
-                        .color(colors.text_secondary),
-                );
-            });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
-                actions(ui);
-            });
-        });
-        ui.add_space(space::SP4);
-    }
-
     /// Render a key-value pair with proper text wrapping and optional monospace.
     pub fn key_value_row(ui: &mut egui::Ui, key: &str, value: &str, monospace: bool) {
         let colors = ThemeColors::from_style(ui.style());
@@ -517,23 +426,6 @@ pub mod helpers {
                 );
             }
         });
-    }
-
-    /// Render a read-only text field that supports selection and wrapping.
-    pub fn readonly_text(ui: &mut egui::Ui, text: &str, monospace: bool) {
-        let text_style = if monospace {
-            egui::TextStyle::Monospace
-        } else {
-            egui::TextStyle::Body
-        };
-        ui.add(
-            egui::TextEdit::multiline(&mut text.to_string())
-                .font(text_style)
-                .desired_width(f32::INFINITY)
-                .desired_rows(1)
-                .interactive(false)
-                .frame(egui::Frame::new().fill(egui::Color32::TRANSPARENT)),
-        );
     }
 
     /// Render a clickable navigation item with a left selection indicator.
