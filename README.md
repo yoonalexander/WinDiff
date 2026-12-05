@@ -55,7 +55,7 @@ authoritative plan and milestone definitions.
 ### v0.1 Release (WD-006)
 
 - Portable Windows x64 release build: `target/release/winview-app.exe` (~17 MB).
-- SHA-256 checksum: `0223622cf5beba899bec772373e4cc3febcbc6be18b384dddba8bae80810ddac`
+- SHA-256 checksum: `0FA2156D90A9EC21667398CF1A4F9982E67CCD894BF72F4C42E9984358A8D49C`
 - Built with Rust 1.100.0, release profile, GUI feature enabled.
 - Label: unsigned executable; no code signing applied. Do not imply a signed executable.
 

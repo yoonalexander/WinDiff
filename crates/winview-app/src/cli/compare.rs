@@ -844,4 +844,7 @@ mod tests {
             import_median, compare_median, before_json.len(), after_json.len()
         );
     }
+
+    // 1M records (~310 MB JSON) exceed the 64 MiB bounded import limit and are rejected rather
+    // than truncated. Not supported within existing resource limits; documented in ROADMAP.md.
 }

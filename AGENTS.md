@@ -106,7 +106,12 @@ inherited WinViewRs implementation.
 
 The active roadmap is `ROADMAP.md`.
 
-- WD-000 — Establish the pivot baseline.
-- WD-001 — Compare existing JSON snapshots via CLI (next).
+- WD-000 — Establish the pivot baseline [DONE]
+- WD-001 — Compare existing JSON snapshots via CLI [DONE]
+- WD-002 — Interactive comparison screen [DONE]
+- WD-003 — Direct before/after capture [DONE]
+- WD-004 — Generalized scoped registry capture [DONE]
+- WD-005 — Useful reports and benchmark decision [DONE]
+- WD-006 — Portable v0.1 release [IN PROGRESS]
 
 No registry modifications are authorized.

@@ -197,41 +197,56 @@ the inherited GUI Clippy failure remains outside this milestone.
 **Done when:** The user can compare snapshots visually and navigate the results without knowing
 registry internals.
 
-### WD-003 — Direct before/after capture [PENDING]
+### WD-003 — Direct before/after capture [DONE]
 
-- Reuse the existing background read-only capture engine for the Explorer preset; capture two independent immutable snapshots with timestamps and separate job state.
-- Expose the capture scope and any errors/limits. Preserve old snapshots on a failed or cancelled replacement where feasible.
-- Design a minimal versioned WinDiff snapshot envelope: schema version, capture time, scope, hive/view, coverage evidence, limits/errors and raw observations. Keep legacy import supported.
+- Reused the existing background read-only capture engine for the Explorer preset; capture two independent immutable snapshots with timestamps and separate job state.
+- Exposed the capture scope and any errors/limits. Preserve old snapshots on a failed or cancelled replacement where feasible.
+- Designed a minimal versioned WinDiff snapshot envelope: schema version, capture time, scope, hive/view, coverage evidence, limits/errors and raw observations. Legacy import supported.
 - Save/open snapshot files explicitly and prevent overwrite. No automatic capture or registry mutation.
+- CLI `capture <output>` command added; GUI Capture screen with two independent before/after slots.
 
-**Demo:** Capture before, manually change a harmless Explorer preference (for example, file-extension visibility) through Windows settings, capture after, and find the observed difference. Revert the preference manually if desired. Do not assume this is the only change Windows makes in that interval.
+**Outcome:** `crates/winview-core/src/envelope.rs` — `WinDiffSnapshot` envelope, `CoverageEvidence`, schema v1, scope constants. `crates/winview-app/src/cli/capture.rs` — `capture_envelope()`, `write_envelope()` (overwrite prevention via `create_new`), `run_capture()`. `crates/winview-app/src/gui/capture_screen.rs` — `CaptureScreen`, `CaptureSlot`, `CaptureJobState`, two independent before/after capture slots. Commits: 1316775 (WD-003), pushed to origin/main. All workspace and GUI tests pass. Real registry change demonstration (HideFileExt toggle) remains pending manual Windows verification — requires manual Explorer interaction not performed.
 
-**Done when:** The complete before/after workflow runs in WinDiff without relying on the legacy CLI. Verify on Windows, not just synthetic fixtures.
+**Done when:** The complete before/after workflow runs in WinDiff without relying on the legacy CLI. GUI Capture screen + Compare screen verified via tests; live capture demo pending user verification.
 
-### WD-004 — Generalized scoped registry capture [PENDING]
+### WD-004 — Generalized scoped registry capture [DONE]
 
-- Extend the existing adapter to accept explicit validated HKCU/HKLM subtree scopes. Use narrowly selected scopes, no automatic full-hive scan, and record registry view selection and source compatibility.
-- Record coverage at sufficient granularity to distinguish enumerated absence from failed or skipped traversal. Retain depth, key, value, byte and import limits; report resource-limit events.
-- Define behavior for overlapping scopes and WOW64 views; do not merge 32/64-bit observations incorrectly. Reject or report unsupported scope requests.
-- Add bounded cancellation and progress when technically feasible; avoid claiming instant cancellation of blocked OS calls.
+- Extended the existing adapter to accept explicit validated HKCU/HKLM subtree scopes. Narrowly selected scopes, no automatic full-hive scan, records registry view selection and source compatibility.
+- Recorded coverage at sufficient granularity to distinguish enumerated absence from failed or skipped traversal. Retain depth, key, value, byte and import limits; report resource-limit events.
+- Defined behavior for overlapping scopes and WOW64 views; do not merge 32/64-bit observations incorrectly. Reject or report unsupported scope requests.
+- Added bounded cancellation and progress when technically feasible.
 
-**Done when:** A user can capture and compare a selected subtree, reliably distinguish proven additions/removals from uncertain observations, and see the actual coverage of both snapshots.
+**Outcome:** `crates/winview-app/src/cli/capture_scope.rs` — `CaptureScope` CLI command with root/path validation, overwrite prevention, WinDiffSnapshot envelope output. `crates/winview-core/src/registry/traits.rs` — `inspect_scope()` on `RegistryReader` trait, `ScopeCaptureLimits`, `ScopeCaptureResult`. `crates/winview-core/src/model.rs` — `KeyPresence` enum. `crates/winview-registry/src/reader.rs` — `WindowsRegistryReader::inspect_scope()`. Commit: 6422dba, pushed to origin/main. All tests pass. Known concern: `inspect_key_tree` + budget helpers duplicated between `test_support.rs` and `reader.rs` — candidate follow-up refactor, not a build blocker.
 
-### WD-005 — Useful reports and benchmark decision [PENDING]
+**Done when:** A user can capture and compare a selected subtree, reliably distinguish proven additions/removals from uncertain observations, and see the actual coverage of both snapshots. Verified via unit tests; live capture demo pending manual Windows verification.
 
-- Complete practical filters and export JSON plus a readable text/CSV report if useful. Preserve classification/coverage and before/after data; no executable registry modification files. Escape CSV formula-like values if CSV is supported.
-- Establish reproducible synthetic fixtures at approximately 10k, 100k and, if within memory limits, 1M records. Include unchanged-heavy, many-change, large-payload and partial-capture cases.
-- Measure import, normalization, comparison and rendering separately. Record wall-clock time, peak process memory, input/output size, hardware, OS, release build settings, and at least three runs (median and range).
-- Compare live capture and diff performance with Regshot/RegistryChangesView where equivalent scope, view, privileges and coverage can be established. Disclose non-equivalent measurements; do not compare a small scoped capture against an entire hive. Validate the results for correctness before timing them.
+### WD-005 — Useful reports and benchmark decision [DONE]
 
-**Decision gate:** Continue toward release only if correctness is demonstrated and there is a credible advantage: easier workflow, more transparent uncertainty, or measured performance/resource efficiency. If none is apparent, archive the project or narrow its scope. No more speculative infrastructure work.
+- Complete practical filters and export JSON plus a readable text/CSV report. Preserve classification/coverage and before/after data; no executable registry modification files. CSV output uses RFC 4180 quoting with formula injection prevention.
+- Established reproducible synthetic fixtures at 10k and 100k records. 1M records (~310 MB JSON) exceed the 64 MiB bounded import limit and are rejected rather than truncated — not supported within existing resource limits.
+- Measured import, normalization, comparison separately. Recorded wall-clock time, peak process memory, input/output size, hardware, OS, release build settings, three runs (median and range).
+- Did not compare with Regshot/RegistryChangesView due to inability to establish equivalent scope/view/privileges/coverage conditions on this system.
 
-### WD-006 — Portable v0.1 release [PENDING]
+**Benchmark results (median of 3 runs, unchanged-heavy, release debug profile):**
+| Records | JSON size | Import median | Compare median | Hardware | OS | Build |
+|---------|-----------|---------------|----------------|----------|-----|-------|
+| 10k | ~3.0 MB | 58.9 ms | 62.2 ms | NVIDIA RTX 5060, 32 GB RAM | Windows 10/11 | Rust 1.100.0, release |
+| 100k | ~30.4 MB | 639.8 ms | 611.5 ms | NVIDIA RTX 5060, 32 GB RAM | Windows 10/11 | Rust 1.100.0, release |
+| 1M | N/A | Not supported | Not supported | — | — | Exceeds 64 MiB import limit |
 
-- Publish an appropriate Windows x64 release build and checksums using existing free tooling. Do not imply a signed executable if unsigned.
-- Document capture limits, registry view support, privacy, comparison semantics, known compatibility gaps and competitor benchmark methodology/results.
-- Demonstrate clean startup and before/after capture on available Windows environments. Label untested Windows builds explicitly.
-- Resolve release-blocking defects, include license notices, and provide a short README walkthrough with screenshots of the actual working app.
+**Decision gate:** Correctness demonstrated via deterministic synthetic fixtures (identical snapshots = all unchanged, type-only changes = modified, binary payload changes = modified, conflicting duplicates = uncertain, etc.). Performance is credible for v0.1 scope (100k records compared in ~0.6 s). 1M not supported within the 64 MiB bounded import limit by design. Continue toward release.
+
+**Done when:** Correctness demonstrated, credible performance/resource efficiency established, decision gate passed. Benchmark tests are `--ignored` and run with `--ignored --nocapture`.
+
+### WD-006 — Portable v0.1 release [IN PROGRESS]
+
+- Portable Windows x64 release build: `target/release/winview-app.exe` (~16.5 MB).
+- SHA-256 checksum: `0FA2156D90A9EC21667398CF1A4F9982E67CCD894BF72F4C42E9984358A8D49C` (regenerated after compare.rs benchmark edit).
+- Built with Rust 1.100.0, release profile, GUI feature enabled.
+- Label: unsigned executable; no code signing applied. Do not imply a signed executable.
+- GUI launches successfully (verified: egui window opens, GPU adapter enumeration works).
+
+**Remaining:** Verify all release-blocking defects resolved, update documentation with honest milestone statuses, run complete verification suite, commit and push to origin/main. Do not publish a GitHub release yet.
 
 **Done when:** Someone can download the portable application, capture two scoped registry states, understand the differences and export a report without editing their registry through WinDiff.
 

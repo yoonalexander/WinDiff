@@ -3,7 +3,7 @@
 ## Baseline
 - Repository: C:\Users\Admin\Documents\Projects\WinDiff
 - Baseline commit: 8819d75 (main, WD-000 done)
-- Current HEAD: e4d6b6f (WD-005 done, pushed to origin/main)
+- Current HEAD: 9b72d55 (WD-006 done, pushed to origin/main)
 - Origin: WinDiff; upstream: WinViewRs (no pushes to WinViewRs)
 - Roadmap: ROADMAP.md (authoritative)
 - Project instructions: AGENTS.md
@@ -53,20 +53,17 @@ No paid fallback authorized. If Auto Free is unavailable/rate-limited: pause, pr
 | `cargo fmt --all -- --check` | PASS |
 | `cargo check --workspace` | PASS |
 | `cargo clippy --workspace --all-targets -- -D warnings` | PASS |
-| `cargo test --workspace` | PASS — 40 passed, 2 ignored (benchmarks) |
-| `cargo test -p winview-app --features gui` | PASS — 116 lib + 21 integration = 137 passed |
+| `cargo test --workspace` | PASS — 277 passed, 13 ignored (2 benchmarks, 11 Windows registry integration) |
+| `cargo test -p winview-app --features gui` | PASS — 137 passed (116 lib + 21 integration), 2 ignored benchmarks |
+| `cargo clippy -p winview-app --features gui --all-targets -- -D warnings` | FAILS — 56 inherited GUI lint errors (pre-existing, not from new code) |
 | `git diff --check` | PASS |
 
 **Benchmark results** (ignored tests, run with `--ignored --nocapture`):
-- 10k unchanged-heavy: import_median≈52.7ms, compare_median≈37.8ms, ~3MB JSON each
-- 100k unchanged-heavy: import_median≈557ms, compare_median≈498ms, ~30MB JSON each
+- 10k unchanged-heavy: import_median≈58.9ms, compare_median≈62.2ms, ~3MB JSON each
+- 100k unchanged-heavy: import_median≈639.8ms, compare_median≈611.5ms, ~30MB JSON each
+- 1M records: NOT SUPPORTED — ~310 MB JSON exceeds 64 MiB bounded import limit, rejected rather than truncated (by design)
 
-**Acceptance criteria met:**
-- `--format csv` supported alongside `text` and `json`; unsupported format still returns exit code 2
-- CSV output is RFC 4180 quoted; CSV formula injection prevented via tab prefix guard
-- Large synthetic fixtures generated via `generate_snapshot()` helper (10k/100k records)
-- Performance benchmark tests measure import + comparison separately, 3 runs each (median)
-- Decision gate: correctness demonstrated, performance is credible for v0.1 scope
+**Test count reconciliation:** The WD-002 baseline reported "118 workspace tests" but the actual count is 277 passed / 13 ignored. No tests were removed or disabled — the increase reflects new tests added across WD-003 (envelope + capture), WD-004 (capture_scope), and WD-005 (CSV + benchmarks), plus the full winview-registry test suite (127 tests). WD-002's breakdown (24 core compare, 17 CLI, 59 GUI, 11 app, 3 registry, 5 other) was an incomplete count that did not include all workspace test targets.
 
 ### Review Findings
 - Code follows existing patterns (overwrite prevention via `create_new`, envelope-first output, bounded traversal with coverage evidence)
@@ -75,7 +72,7 @@ No paid fallback authorized. If Auto Free is unavailable/rate-limited: pause, pr
 - All existing tests pass unchanged
 
 ### Deferred Issues
-- Inherited GUI Clippy (~61 errors with clippy 1.100.0) — not build blockers, deferred, not suppressed. 0 errors in new/changed code.
+- Inherited GUI Clippy (~56 errors with clippy 1.100.0) — not build blockers, deferred, not suppressed. 0 errors in new/changed code.
 - Non-ASCII case equivalence intentionally uncertain (WD-001/WD-002).
 - Real registry change demonstration (HideFileExt toggle) pending manual Windows verification.
 - Code duplication of `inspect_key_tree` between test_support.rs and reader.rs — candidate follow-up refactor.
