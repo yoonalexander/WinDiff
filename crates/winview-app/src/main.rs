@@ -45,6 +45,15 @@ enum Commands {
         /// Output file path for the captured snapshot (never overwritten)
         output: PathBuf,
     },
+    /// Capture a scoped HKCU/HKLM subtree to a WinDiff snapshot file
+    CaptureScope {
+        /// Registry root: HKCU or HKLM
+        root: String,
+        /// Key path within the root
+        path: String,
+        /// Output file path (never overwritten)
+        output: PathBuf,
+    },
     /// Launch the read-only desktop inspector
     #[cfg(feature = "gui")]
     Gui,
@@ -77,6 +86,13 @@ fn main() -> Result<ExitCode> {
         } => cli::compare::run_compare(&before, &after, &format),
 
         Commands::Capture { output } => cli::capture::run_capture(&output),
+
+        Commands::CaptureScope { root, path, output } => cli::capture_scope::run_capture_scope(
+            &root,
+            &path,
+            winview_core::RegistryView::default(),
+            &output,
+        ),
 
         #[cfg(feature = "gui")]
         Commands::Gui => {

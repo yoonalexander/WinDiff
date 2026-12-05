@@ -1,5 +1,6 @@
 // winview-core/src/registry/traits.rs
 
+use crate::envelope::CoverageEvidence;
 use crate::model::{DecodingStatus, InspectionSnapshot, RegistryValue};
 use crate::registry::keys::{RootKey, ValueTypeName};
 use thiserror::Error;
@@ -37,31 +38,61 @@ pub type RegistryResult<T> = Result<T, RegistryError>;
 /// Read-only registry access trait — implemented by platform adapter
 /// NOTE: Key is Send but NOT Sync (matches windows_registry::Key)
 /// Value is !Send + !Sync
+use crate::compare::RegistryView;
+
+#[derive(Debug, Clone, Copy)]
+pub struct ScopeCaptureLimits {
+    pub max_keys: usize,
+    pub max_values_per_key: usize,
+    pub max_value_bytes: usize,
+    pub max_snapshot_bytes: usize,
+    pub max_depth: usize,
+}
+
+impl Default for ScopeCaptureLimits {
+    fn default() -> Self {
+        Self {
+            max_keys: 50_000,
+            max_values_per_key: 1_000,
+            max_value_bytes: 1_048_576,
+            max_snapshot_bytes: 50 * 1024 * 1024,
+            max_depth: 32,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ScopeCaptureResult {
+    pub snapshot: InspectionSnapshot,
+    pub registry_view: RegistryView,
+    pub scope_path: String,
+    pub root: RootKey,
+    pub coverage: CoverageEvidence,
+}
+
 pub trait RegistryReader: Send + Sync {
-    /// Open a key for reading
     fn open_key(&self, root: RootKey, path: &str) -> RegistryResult<Box<dyn RegistryKey>>;
-
-    /// Enumerate subkey names
     fn enum_keys(&self, root: RootKey, path: &str) -> RegistryResult<Vec<String>>;
-
-    /// Get a value with its type, raw bytes, and decoding status
     fn get_value(
         &self,
         root: RootKey,
         path: &str,
         name: &str,
     ) -> RegistryResult<(ValueTypeName, Vec<u8>, RegistryValue, DecodingStatus)>;
-
-    /// Get value type only
     fn get_value_type(
         &self,
         root: RootKey,
         path: &str,
         name: &str,
     ) -> RegistryResult<ValueTypeName>;
-
-    /// Capture a complete inspection snapshot (Phase 0/1 primary operation)
     fn inspect_all(&self) -> RegistryResult<InspectionSnapshot>;
+    fn inspect_scope(
+        &self,
+        root: RootKey,
+        path: &str,
+        view: RegistryView,
+        limits: ScopeCaptureLimits,
+    ) -> RegistryResult<ScopeCaptureResult>;
 }
 
 /// Read-only registry key handle

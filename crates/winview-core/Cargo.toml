@@ -7,6 +7,7 @@ edition = "2021"
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
+time = { workspace = true, features = ["formatting", "serde"] }
 
 [dev-dependencies]
 mockall = { workspace = true }

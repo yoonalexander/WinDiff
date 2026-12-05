@@ -29,6 +29,9 @@ pub use model::{
     SnapshotMetadata, ValueReadResult, ViewSnapshot,
 };
 pub use registry::keys::{RootKey, ValueTypeName};
-pub use registry::traits::{RegistryError, RegistryKey, RegistryReader, RegistryResult};
+pub use registry::traits::{
+    RegistryError, RegistryKey, RegistryReader, RegistryResult, ScopeCaptureLimits,
+    ScopeCaptureResult,
+};
 pub use windows::features::{support_tier, FeatureCapabilities, SupportTier};
 pub use windows::version::VersionInfo;

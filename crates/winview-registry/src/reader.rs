@@ -10,8 +10,8 @@ use windows_registry::{Key, Type as RegType, CURRENT_USER, LOCAL_MACHINE};
 use winview_core::inspection::{count_snapshot_read_errors, snapshot_has_successful_observations};
 use winview_core::model::{
     DecodingStatus, FolderTypeSnapshot, FolderTypesSnapshot, InspectionError, InspectionSnapshot,
-    InspectionStatus, KeySnapshot, ObservationSource, RawRegistryValue, ReadError, RegistryValue,
-    ValueReadResult, ViewSnapshot,
+    InspectionStatus, KeyPresence, KeySnapshot, ObservationSource, RawRegistryValue, ReadError,
+    RegistryValue, ValueReadResult, ViewSnapshot,
 };
 use winview_core::registry::keys::{RootKey, ValueTypeName};
 use winview_core::registry::traits::{RegistryError, RegistryKey, RegistryReader, RegistryResult};
@@ -230,6 +230,78 @@ impl RegistryReader for WindowsRegistryReader {
 
         finalize_inspection_status(&mut snapshot);
         Ok(snapshot)
+    }
+
+    fn inspect_scope(
+        &self,
+        root: RootKey,
+        path: &str,
+        view: winview_core::RegistryView,
+        limits: winview_core::ScopeCaptureLimits,
+    ) -> RegistryResult<winview_core::ScopeCaptureResult> {
+        // Validate scope path
+        if path.is_empty() || path.contains("..") || path.contains('*') || path.contains('?') {
+            return Err(RegistryError::InvalidData("invalid scope path".into()));
+        }
+
+        let mut snapshot = InspectionSnapshot::default();
+        snapshot.metadata.captured_at = time::OffsetDateTime::now_utc()
+            .format(&time::format_description::well_known::Rfc3339)
+            .unwrap_or_default();
+
+        let mut snapshot_budget = SnapshotBudget::new(limits.max_snapshot_bytes);
+        let mut traversal_budget = TraversalBudget::new(limits.max_keys);
+        traversal_budget.max_values_per_key = limits.max_values_per_key;
+        traversal_budget.max_value_bytes = limits.max_value_bytes;
+
+        let source = match root {
+            RootKey::Hkcu => ObservationSource::HkcuBags,
+            RootKey::Hklm => ObservationSource::HklmPolicies,
+        };
+
+        let key_result = self.open_key(root, path);
+        match key_result {
+            Err(RegistryError::KeyNotFound { .. }) => {
+                // Scope key doesn't exist — return empty but valid snapshot
+                let coverage = winview_core::CoverageEvidence::from_snapshot(&snapshot);
+                return Ok(winview_core::ScopeCaptureResult {
+                    coverage,
+                    snapshot,
+                    registry_view: view,
+                    scope_path: path.to_string(),
+                    root,
+                });
+            }
+            Err(e) => {
+                return Err(e);
+            }
+            Ok(_) => {
+                // Key exists, traverse it
+                inspect_key_tree(
+                    self,
+                    root,
+                    path,
+                    source,
+                    &mut snapshot.bags,
+                    "",
+                    KeyPresence::Required,
+                    0,
+                    &mut traversal_budget,
+                    &mut snapshot_budget,
+                );
+            }
+        }
+
+        finalize_inspection_status(&mut snapshot);
+
+        let coverage = winview_core::CoverageEvidence::from_snapshot(&snapshot);
+        Ok(winview_core::ScopeCaptureResult {
+            coverage,
+            snapshot,
+            registry_view: view,
+            scope_path: path.to_string(),
+            root,
+        })
     }
 }
 
@@ -1353,12 +1425,6 @@ fn check_snapshot_budget(
     })
 }
 
-#[derive(Clone, Copy)]
-enum KeyPresence {
-    Optional,
-    Required,
-}
-
 #[allow(clippy::too_many_arguments)]
 fn inspect_key_tree(
     reader: &dyn RegistryReader,
@@ -1721,11 +1787,13 @@ mod depth_tests {
     use std::collections::BTreeMap;
     use std::collections::BTreeSet;
     use std::sync::{Arc, Mutex};
+    use winview_core::compare::RegistryView;
     use winview_core::inspection::{
         count_folder_types_read_errors, count_key_read_errors, count_snapshot_read_errors,
         snapshot_has_successful_observations,
     };
     use winview_core::model::{InspectionSnapshot, KeySnapshot, ObservationSource};
+    use winview_core::registry::traits::ScopeCaptureLimits;
 
     type FakeValue = (u32, Vec<u8>, Option<RegistryValue>, DecodingStatus);
 
@@ -1972,6 +2040,23 @@ mod depth_tests {
         }
         fn inspect_all(&self) -> RegistryResult<InspectionSnapshot> {
             Ok(InspectionSnapshot::default())
+        }
+
+        fn inspect_scope(
+            &self,
+            root: RootKey,
+            path: &str,
+            view: winview_core::RegistryView,
+            _limits: winview_core::ScopeCaptureLimits,
+        ) -> RegistryResult<winview_core::ScopeCaptureResult> {
+            let snapshot = InspectionSnapshot::default();
+            Ok(winview_core::ScopeCaptureResult {
+                coverage: winview_core::CoverageEvidence::from_snapshot(&snapshot),
+                snapshot,
+                registry_view: view,
+                scope_path: path.to_string(),
+                root,
+            })
         }
     }
 
@@ -6114,5 +6199,344 @@ mod depth_tests {
 
             assert_eq!(converted.to_raw_id(), raw_type);
         }
+    }
+
+    #[test]
+    fn inspect_scope_captures_existing_key_with_values() {
+        use winview_core::test_support::{FakeRegistryKey, FakeRegistryReader};
+
+        let reader = FakeRegistryReader::new();
+        let mut root_key = FakeRegistryKey::new();
+        root_key.values.insert(
+            "TestValue".to_string(),
+            (
+                4,
+                42u32.to_le_bytes().to_vec(),
+                Some(RegistryValue::Dword(42)),
+                DecodingStatus::Decoded,
+            ),
+        );
+        let mut child_key = FakeRegistryKey::new();
+        child_key.values.insert(
+            "ChildValue".to_string(),
+            (
+                1,
+                b"test\0".to_vec(),
+                Some(RegistryValue::String("test".to_string())),
+                DecodingStatus::Decoded,
+            ),
+        );
+        root_key
+            .subkeys
+            .insert("Child".to_string(), child_key.clone());
+        reader.insert_key(RootKey::Hkcu, r"Software\TestScope", root_key);
+        reader.insert_key(RootKey::Hkcu, r"Software\TestScope\Child", child_key);
+
+        let result = reader
+            .inspect_scope(
+                RootKey::Hkcu,
+                r"Software\TestScope",
+                RegistryView::default(),
+                ScopeCaptureLimits::default(),
+            )
+            .unwrap();
+
+        assert_eq!(result.root, RootKey::Hkcu);
+        assert_eq!(result.scope_path, r"Software\TestScope");
+        assert_eq!(result.registry_view, RegistryView::default());
+
+        let scope_root = result
+            .snapshot
+            .bags
+            .get(r"Software\TestScope")
+            .expect("scope root missing");
+        let test_value = scope_root
+            .values
+            .get("TestValue")
+            .expect("TestValue missing");
+        match test_value {
+            ValueReadResult::Success(raw) => {
+                assert_eq!(raw.raw_bytes, 42u32.to_le_bytes().to_vec());
+                assert_eq!(raw.decoded, Some(RegistryValue::Dword(42)));
+            }
+            _ => panic!("expected successful value read"),
+        }
+
+        let child = scope_root
+            .subkeys
+            .get(r"Software\TestScope\Child")
+            .expect("child missing");
+        let child_value = child.values.get("ChildValue").expect("ChildValue missing");
+        match child_value {
+            ValueReadResult::Success(raw) => {
+                assert_eq!(raw.raw_bytes, b"test\0".to_vec());
+                assert_eq!(raw.decoded, Some(RegistryValue::String("test".to_string())));
+            }
+            _ => panic!("expected successful child value read"),
+        }
+
+        assert!(result.coverage.has_successful_observations);
+        assert_eq!(result.coverage.error_count, 0);
+    }
+
+    #[test]
+    fn inspect_scope_non_existent_key_returns_empty_snapshot() {
+        use winview_core::test_support::FakeRegistryReader;
+
+        let reader = FakeRegistryReader::new();
+
+        let result = reader
+            .inspect_scope(
+                RootKey::Hkcu,
+                r"Software\NonExistent",
+                RegistryView::default(),
+                ScopeCaptureLimits::default(),
+            )
+            .unwrap();
+
+        assert_eq!(result.root, RootKey::Hkcu);
+        assert_eq!(result.scope_path, r"Software\NonExistent");
+        assert!(result.snapshot.bags.is_empty());
+        assert!(!result.coverage.has_successful_observations);
+        assert_eq!(result.coverage.error_count, 0);
+    }
+
+    #[test]
+    fn inspect_scope_invalid_path_empty_rejected() {
+        use winview_core::test_support::FakeRegistryReader;
+
+        let reader = FakeRegistryReader::new();
+
+        let err = reader
+            .inspect_scope(
+                RootKey::Hkcu,
+                "",
+                RegistryView::default(),
+                ScopeCaptureLimits::default(),
+            )
+            .expect_err("empty path should be rejected");
+
+        assert!(matches!(err, RegistryError::InvalidData(_)));
+    }
+
+    #[test]
+    fn inspect_scope_invalid_path_traversal_rejected() {
+        use winview_core::test_support::FakeRegistryReader;
+
+        let reader = FakeRegistryReader::new();
+
+        let err = reader
+            .inspect_scope(
+                RootKey::Hkcu,
+                r"Software\..\Test",
+                RegistryView::default(),
+                ScopeCaptureLimits::default(),
+            )
+            .expect_err("traversal path should be rejected");
+
+        assert!(matches!(err, RegistryError::InvalidData(_)));
+    }
+
+    #[test]
+    fn inspect_scope_invalid_path_wildcard_rejected() {
+        use winview_core::test_support::FakeRegistryReader;
+
+        let reader = FakeRegistryReader::new();
+
+        let err = reader
+            .inspect_scope(
+                RootKey::Hkcu,
+                r"Software\*",
+                RegistryView::default(),
+                ScopeCaptureLimits::default(),
+            )
+            .expect_err("wildcard path should be rejected");
+
+        assert!(matches!(err, RegistryError::InvalidData(_)));
+    }
+
+    #[test]
+    fn inspect_scope_invalid_path_question_mark_rejected() {
+        use winview_core::test_support::FakeRegistryReader;
+
+        let reader = FakeRegistryReader::new();
+
+        let err = reader
+            .inspect_scope(
+                RootKey::Hkcu,
+                r"Software\?",
+                RegistryView::default(),
+                ScopeCaptureLimits::default(),
+            )
+            .expect_err("question mark path should be rejected");
+
+        assert!(matches!(err, RegistryError::InvalidData(_)));
+    }
+
+    #[test]
+    fn inspect_scope_max_keys_limit_enforced() {
+        use winview_core::test_support::{FakeRegistryKey, FakeRegistryReader};
+
+        let reader = FakeRegistryReader::new();
+        let mut root_key = FakeRegistryKey::new();
+        for i in 0..5 {
+            let mut child = FakeRegistryKey::new();
+            child.values.insert(
+                "Val".to_string(),
+                (
+                    4,
+                    1u32.to_le_bytes().to_vec(),
+                    Some(RegistryValue::Dword(1)),
+                    DecodingStatus::Decoded,
+                ),
+            );
+            root_key
+                .subkeys
+                .insert(format!("Child{}", i), child.clone());
+            reader.insert_key(
+                RootKey::Hkcu,
+                &format!(r"Software\TestScope\Child{}", i),
+                child,
+            );
+        }
+        reader.insert_key(RootKey::Hkcu, r"Software\TestScope", root_key);
+
+        let limits = ScopeCaptureLimits {
+            max_keys: 3,
+            ..Default::default()
+        }; // root + 2 children = 3, 3rd child should be blocked
+
+        let result = reader
+            .inspect_scope(
+                RootKey::Hkcu,
+                r"Software\TestScope",
+                RegistryView::default(),
+                limits,
+            )
+            .unwrap();
+
+        let scope_root = result
+            .snapshot
+            .bags
+            .get(r"Software\TestScope")
+            .expect("scope root missing");
+        // With max_keys=3: root (1), Child0 (2), Child1 (3), Child2 hits limit
+        // So we get Child0, Child1, and Child2 (with key_limit error) = 3 entries
+        assert_eq!(scope_root.subkeys.len(), 3);
+
+        let key_limit_errors: Vec<_> = scope_root
+            .subkeys
+            .values()
+            .flat_map(|k| &k.read_errors)
+            .filter(|e| e.operation == "key_limit")
+            .collect();
+        assert_eq!(key_limit_errors.len(), 1);
+        assert!(result.coverage.has_limit_events());
+        assert_eq!(result.coverage.key_count_limit_events, 1);
+    }
+
+    #[test]
+    fn inspect_scope_max_value_bytes_limit_enforced() {
+        use winview_core::test_support::{FakeRegistryKey, FakeRegistryReader};
+
+        let reader = FakeRegistryReader::new();
+        let mut root_key = FakeRegistryKey::new();
+        root_key.values.insert(
+            "SmallValue".to_string(),
+            (
+                4,
+                1u32.to_le_bytes().to_vec(),
+                Some(RegistryValue::Dword(1)),
+                DecodingStatus::Decoded,
+            ),
+        );
+        root_key.values.insert(
+            "LargeValue".to_string(),
+            (
+                3,
+                vec![0u8; 100],
+                Some(RegistryValue::Binary(vec![0u8; 100])),
+                DecodingStatus::Decoded,
+            ),
+        );
+        reader.insert_key(RootKey::Hkcu, r"Software\TestScope", root_key);
+
+        let limits = ScopeCaptureLimits {
+            max_value_bytes: 10,
+            ..Default::default()
+        }; // LargeValue (100 bytes) should be omitted
+
+        let result = reader
+            .inspect_scope(
+                RootKey::Hkcu,
+                r"Software\TestScope",
+                RegistryView::default(),
+                limits,
+            )
+            .unwrap();
+
+        let scope_root = result
+            .snapshot
+            .bags
+            .get(r"Software\TestScope")
+            .expect("scope root missing");
+        assert!(scope_root.values.contains_key("SmallValue"));
+        assert!(!scope_root.values.contains_key("LargeValue"));
+
+        let value_size_errors: Vec<_> = scope_root
+            .read_errors
+            .iter()
+            .filter(|e| e.operation == "value_size_limit")
+            .collect();
+        assert_eq!(value_size_errors.len(), 1);
+        assert!(result.coverage.has_limit_events());
+        assert_eq!(result.coverage.value_size_limit_events, 1);
+    }
+
+    #[test]
+    fn inspect_scope_coverage_reflects_limit_events() {
+        use winview_core::test_support::{FakeRegistryKey, FakeRegistryReader};
+
+        let reader = FakeRegistryReader::new();
+        let mut root_key = FakeRegistryKey::new();
+        for i in 0..5 {
+            let mut child = FakeRegistryKey::new();
+            child.values.insert(
+                "Val".to_string(),
+                (
+                    4,
+                    1u32.to_le_bytes().to_vec(),
+                    Some(RegistryValue::Dword(1)),
+                    DecodingStatus::Decoded,
+                ),
+            );
+            root_key
+                .subkeys
+                .insert(format!("Child{}", i), child.clone());
+            reader.insert_key(
+                RootKey::Hkcu,
+                &format!(r"Software\TestScope\Child{}", i),
+                child,
+            );
+        }
+        reader.insert_key(RootKey::Hkcu, r"Software\TestScope", root_key);
+
+        let limits = ScopeCaptureLimits {
+            max_keys: 3,
+            ..Default::default()
+        };
+
+        let result = reader
+            .inspect_scope(
+                RootKey::Hkcu,
+                r"Software\TestScope",
+                RegistryView::default(),
+                limits,
+            )
+            .unwrap();
+
+        assert!(result.coverage.has_limit_events());
+        assert_eq!(result.coverage.key_count_limit_events, 1);
+        assert_eq!(result.coverage.error_count, 1); // key_limit error
     }
 }

@@ -172,3 +172,10 @@ pub struct KeySnapshot {
     pub subkeys: BTreeMap<String, KeySnapshot>,
     pub read_errors: Vec<InspectionError>,
 }
+
+/// Whether a registry key must exist or is optional during traversal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyPresence {
+    Optional,
+    Required,
+}
