@@ -3,7 +3,7 @@
 ## Baseline
 - Repository: C:\Users\Admin\Documents\Projects\WinDiff
 - Baseline commit: 8819d75 (main, WD-000 done)
-- Current HEAD: 6422dba (WD-004 done, pushed to origin/main)
+- Current HEAD: e4d6b6f (WD-005 done, pushed to origin/main)
 - Origin: WinDiff; upstream: WinViewRs (no pushes to WinViewRs)
 - Roadmap: ROADMAP.md (authoritative)
 - Project instructions: AGENTS.md
@@ -16,9 +16,34 @@ All agents pinned to `kilo/kilo-auto/free` (Kilo Auto Free).
 - QA Engineer: kilo/kilo-auto/free
 No paid fallback authorized. If Auto Free is unavailable/rate-limited: pause, preserve progress, report.
 
-## Current Milestone: WD-005 — Useful reports and benchmark decision [DONE — committed as <SHA>, pushed to origin/main]
+## Current Milestone: WD-006 — Portable v0.1 release [IN PROGRESS]
 
-### WD-005 Implementation Summary (DONE)
+### WD-003 Implementation Summary (DONE — committed as 1316775)
+**New files:**
+- `crates/winview-core/src/envelope.rs` — `WinDiffSnapshot` envelope, `CoverageEvidence`, schema v1, scope constants
+- `crates/winview-app/src/cli/capture.rs` — `capture_envelope()`, `write_envelope()` (overwrite prevention via `create_new`), `run_capture()`
+- `crates/winview-app/src/gui/capture_screen.rs` — `CaptureScreen`, `CaptureSlot`, `CaptureJobState`, two independent before/after capture slots
+
+**Modified files:** (see commit 1316775 for full list)
+- `crates/winview-core/src/lib.rs`, `import.rs`; `crates/winview-app/src/cli/mod.rs`, `main.rs`, `compare.rs`; `crates/winview-app/src/gui/comparison.rs`, `mod.rs`, `app.rs`; `crates/winview-app/tests/cli_tests.rs`
+
+### WD-004 Implementation Summary (DONE — committed as 6422dba, pushed to origin/main)
+**New files:**
+- `crates/winview-app/src/cli/capture_scope.rs` — `CaptureScope` CLI command with root/path validation, overwrite prevention, WinDiffSnapshot envelope output
+
+**Modified files:**
+- `crates/winview-core/src/registry/traits.rs` — `inspect_scope()` on `RegistryReader` trait, `ScopeCaptureLimits`, `ScopeCaptureResult`
+- `crates/winview-core/src/model.rs` — `KeyPresence` enum
+- `crates/winview-core/src/lib.rs` — exports `ScopeCaptureLimits`, `ScopeCaptureResult`
+- `crates/winview-core/Cargo.toml` — added `time` dependency
+- `crates/winview-core/src/test_support.rs` — `FakeRegistryReader::inspect_scope()` + traversal helpers
+- `crates/winview-registry/src/reader.rs` — `WindowsRegistryReader::inspect_scope()`
+- `crates/winview-app/src/cli/mod.rs` — `pub mod capture_scope`
+- `crates/winview-app/src/main.rs` — `CaptureScope { root, path, output }` command + match arm
+
+**Known concern (accepted, not blocked):** `inspect_key_tree` + budget helpers are duplicated between `test_support.rs` and `reader.rs`. winview-core cannot depend on winview-registry, but the function uses only winview-core types, so deduplication into winview-core is a candidate follow-up refactor. Not a build blocker; all tests pass.
+
+### WD-005 Implementation Summary (DONE — committed as e4d6b6f, pushed to origin/main)
 **Modified files:**
 - `crates/winview-app/src/cli/compare.rs` — Added `csv` format support to `compare` CLI (`--format csv`), `write_csv()` with RFC 4180 quoting, CSV formula injection prevention (tab prefix for fields starting with `=`, `+`, `-`, `@`, `\t`), bounded decoded previews for CSV. Added `test_entry()`, `test_report()`, `generate_snapshot()` helpers and 7 new tests (CSV header/rows, formula injection, quoting, bounded preview, absent flag, plus 2 ignored benchmark tests at 10k/100k records).
 
@@ -43,3 +68,29 @@ No paid fallback authorized. If Auto Free is unavailable/rate-limited: pause, pr
 - Performance benchmark tests measure import + comparison separately, 3 runs each (median)
 - Decision gate: correctness demonstrated, performance is credible for v0.1 scope
 
+### Review Findings
+- Code follows existing patterns (overwrite prevention via `create_new`, envelope-first output, bounded traversal with coverage evidence)
+- No new architectural layers added
+- No registry writes introduced
+- All existing tests pass unchanged
+
+### Deferred Issues
+- Inherited GUI Clippy (~61 errors with clippy 1.100.0) — not build blockers, deferred, not suppressed. 0 errors in new/changed code.
+- Non-ASCII case equivalence intentionally uncertain (WD-001/WD-002).
+- Real registry change demonstration (HideFileExt toggle) pending manual Windows verification.
+- Code duplication of `inspect_key_tree` between test_support.rs and reader.rs — candidate follow-up refactor.
+
+### Last Approved Milestone
+- WD-002 (DONE): Interactive comparison screen. 118 workspace tests pass. GUI build passes. Inherited GUI Clippy (~58 errors) deferred, not introduced.
+
+### Acceptance Criteria (WD-003) — All met
+- Reuse existing background read-only capture engine (Explorer preset) — `capture_envelope()` wraps `WindowsRegistryReader::inspect_all()`
+- Capture two independent immutable snapshots with timestamps and separate job state — `CaptureScreen` with two `CaptureSlot`s, each with independent `CaptureJobState`
+- Expose capture scope, errors, and limits — `CoverageEvidence` + `CaptureOutcome` status display
+- Preserve old snapshots on failed/cancelled replacement where feasible — `last_saved` preserved on error/cancel
+- Minimal versioned WinDiff snapshot envelope: schema version=1, capture time, scope, hive/view, coverage evidence, limits/errors, raw observations — `WinDiffSnapshot` + `CoverageEvidence`
+- Legacy import remains supported — `import_winview_snapshot` envelope-first with `import_snapshot` fallback
+- Save/open snapshot files explicitly; prevent overwrite; no automatic capture or registry mutation — `create_new()` in `write_envelope`
+- CLI `capture <output>` command saves a snapshot to file — `cli::capture::run_capture`
+- Complete before/after workflow runs in WinDiff without relying on the legacy CLI — GUI Capture screen + Compare screen
+- Verification: all pass (see above)

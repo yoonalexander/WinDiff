@@ -36,20 +36,54 @@ authoritative plan and milestone definitions.
 - Bounded, strict JSON importer that preserves raw type IDs, bytes, identities, and provenance.
 - Pure, deterministic comparison engine in `winview-core` classifying values as added, removed,
   modified, unchanged, or uncertain, with explicit uncertainty reasons.
-- Text and JSON comparison output; exit code 0 on a successful comparison even when differences or
-  uncertain observations exist.
+- Text, JSON, and CSV comparison output (`--format text|json|csv`); exit code 0 on a successful
+  comparison even when differences or uncertain observations exist. CSV output uses RFC 4180 quoting
+  and guards against CSV formula injection (tab prefix for fields starting with `=`, `+`, `-`, `@`,
+  tab).
 - Interactive comparison GUI (WD-002): two snapshot file selectors, comparison job state with
   cancellation/retry and stale-result rejection, classification summary counts, filterable and
   searchable paginated results table, and side-by-side before/after value detail panel with hex and
   decoded previews.
+- Direct before/after capture (WD-003): CLI `capture <output>` command, GUI Capture screen with two
+  independent before/after slots, versioned WinDiff snapshot envelope (schema v1, coverage evidence,
+  overwrite prevention via `create_new`).
+- Generalized scoped registry capture (WD-004): CLI `capture-scope <root> <path> <output>` command
+  accepting validated HKCU/HKLM subtree scopes with bounded traversal limits (keys, values per key,
+  value bytes, snapshot bytes, depth), CoverageEvidence reporting limit events, and overwrite
+  prevention.
 
-### Planned (not yet implemented)
+### v0.1 Release (WD-006)
 
-- Direct before/after capture and generalized scoped capture (WD-003, WD-004).
-- Portable v0.1 release and reproducible benchmarks (WD-005, WD-006).
+- Portable Windows x64 release build: `target/release/winview-app.exe` (~17 MB).
+- SHA-256 checksum: `0223622cf5beba899bec772373e4cc3febcbc6be18b384dddba8bae80810ddac`
+- Built with Rust 1.100.0, release profile, GUI feature enabled.
+- Label: unsigned executable; no code signing applied. Do not imply a signed executable.
 
-The inherited registry capture engine and the new comparison engine both exist. No performance
-advantage is claimed without benchmark evidence.
+### Capture limits
+
+All captures are bounded. Default limits:
+
+| Limit | Default | Purpose |
+|---|---|---|
+| Max keys per scope | 50,000 | Prevent unbounded subtree traversal |
+| Max values per key | 1,000 | Cap per-key value enumeration |
+| Max value bytes | 1 MiB | Reject oversized individual values |
+| Max snapshot bytes | 50 MiB | Cap total captured data per scope |
+| Max recursion depth | 32 | Prevent stack overflow on deep key nesting |
+
+Resource-limit events are recorded in `CoverageEvidence` and visible in both CLI output and the GUI.
+Captures that hit a limit are marked `Partial` rather than silently truncated.
+
+### Comparison semantics
+
+- Values are matched by hive, registry view (when known), key path, and value name.
+- Key paths and value names are matched **ASCII case-insensitively**; non-ASCII names that differ only
+  by case keep distinct identities and are reported uncertain.
+- Comparison uses the numeric registry type ID and exact raw bytes; decoded text is explanatory only.
+- Additions/removals require explicit `ValueNotFound` evidence; failed reads never establish absence.
+- Conflicting duplicate observations from overlapping domains are reported uncertain.
+- Reports nested beyond depth 256 are marked `incomplete`; observations are never silently discarded.
+
 
 ## Requirements
 
@@ -100,6 +134,7 @@ reports added, removed, modified, unchanged, and uncertain observations.
 ```powershell
 cargo run -p winview-app -- compare before.json after.json
 cargo run -p winview-app -- compare before.json after.json --format json
+cargo run -p winview-app -- compare before.json after.json --format csv
 ```
 
 Behavior and limitations:
@@ -203,7 +238,9 @@ cargo build --release -p winview-app --features gui
 ## Roadmap
 
 See [ROADMAP.md](ROADMAP.md). WD-000 (pivot baseline), WD-001 (compare two existing JSON snapshots
-through the CLI), and WD-002 (interactive comparison GUI) are complete. No dates are promised.
+through the CLI), WD-002 (interactive comparison GUI), WD-003 (direct before/after capture),
+WD-004 (generalized scoped registry capture), and WD-005 (CSV export and performance benchmarks)
+are complete. WD-006 (portable v0.1 release) is in progress. No dates are promised.
 
 Historical WinViewRs development records are preserved under `docs/` and are superseded by
 `ROADMAP.md`.
