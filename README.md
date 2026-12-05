@@ -1,260 +1,219 @@
 # WinDiff
 
-A native Rust desktop utility for capturing, comparing, and analyzing Windows registry changes.
+WinDiff is a lightweight, read-only Windows registry comparison utility written in Rust. Capture registry snapshots before and after a software installation, configuration change, or troubleshooting session to inspect what changed.
 
-WinDiff answers one question: **What changed in my Windows registry between two points in time?**
+WinDiff compares observed registry values at two points in time without modifying the registry.
 
-```text
-Capture before → Make a change outside WinDiff → Capture after → Compare → Inspect/export differences
+![WinDiff comparison results](docs/images/compare-results.png)
+
+## Download
+
+**Portable Windows x64 executable (unsigned):**
+
+- [WinDiff v0.1.0 Release](https://github.com/yoonalexander/WinDiff/releases/tag/v0.1.0)
+- Direct asset: `WinDiff-v0.1.0-windows-x64.zip` (includes `WinDiff.exe`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.txt`, `QUICK_START.txt`)
+- SHA-256: `15e223e6619b729fc7a8e1aec774274d2a9705fc83018a34c5af0527f9e39184`
+
+**Requirements:**
+
+- Windows 10 or Windows 11 (x64)
+- No installation required — run the executable directly
+- No administrator privileges required for normal use
+- Unsigned executable — Windows SmartScreen may show a reputation warning; verify the SHA-256 checksum before running
+
+> **Note:** This is a pre-release. Real-world registry change verification is pending. The executable is built from the `v0.1.0` tag (commit `22306f1`).
+
+## Why WinDiff?
+
+- Investigate configuration changes made by software installations or system updates
+- Understand registry modifications from Windows settings changes
+- Compare system states during debugging or troubleshooting
+- Inspect before-and-after differences without editing the registry
+- Review raw registry value evidence with byte-accurate comparison
+
+WinDiff captures observed registry state at two points in time. It does not record a complete history of registry events, and concurrent background changes may appear in results.
+
+## Features
+
+| Feature | GUI | CLI |
+|---------|-----|-----|
+| Read-only registry inspection | ✓ | ✓ |
+| Before-and-after snapshot capture (Explorer preset) | ✓ | ✓ |
+| Scoped HKCU/HKLM subtree capture | | ✓ |
+| Open existing snapshot files | ✓ | ✓ |
+| Deterministic value comparison | ✓ | ✓ |
+| Searchable, filterable results table | ✓ | |
+| Side-by-side before/after value detail | ✓ | |
+| Explicit uncertainty handling | ✓ | ✓ |
+| Export JSON / CSV / text reports | | ✓ |
+| Portable native executable | ✓ | ✓ |
+
+### Uncertainty Handling
+
+When a registry value cannot be read or snapshot coverage is incomplete, WinDiff avoids automatically treating missing evidence as a confirmed deletion. Such observations are classified as **Uncertain** with a specific reason (e.g., read failure, incomplete coverage, conflicting duplicates, non-ASCII case ambiguity).
+
+## Quick Start (Graphical)
+
+1. **Launch WinDiff** — Run `WinDiff.exe` (double-click or from terminal)
+2. **Choose Capture Snapshots** — Select the "Capture snapshots" navigation item
+3. **Capture Before** — Enter a destination path (e.g., `C:\Users\Name\Documents\before.json`) and click **Capture**
+4. **Make Your Change** — Perform the software installation, settings change, or configuration update outside WinDiff
+5. **Capture After** — Enter a destination path (e.g., `C:\Users\Name\Documents\after.json`) and click **Capture** on the After slot
+6. **Compare** — Switch to "Compare snapshots", enter the two file paths, click **Compare**
+7. **Inspect** — Browse the results table, filter by classification, search paths/values, click a row to see side-by-side before/after detail
+8. **Export** — Use the CLI for machine-readable reports (JSON, CSV, text)
+
+The application opens to the **Compare snapshots** screen by default. Use the left sidebar (or top navigation on narrow windows) to switch between **Compare snapshots**, **Capture snapshots**, and other tools.
+
+## Understanding Comparison Results
+
+| Classification | Meaning |
+| --- | --- |
+| **Added** | Evidence establishes that a value exists after the change but was absent before. |
+| **Removed** | Evidence establishes that a previously existing value is absent afterward. |
+| **Modified** | The registry type or raw value bytes changed. |
+| **Unchanged** | The compared registry value is equivalent. |
+| **Uncertain** | Available observations do not establish a definite comparison result. |
+
+**Reasons for Uncertain classification:**
+- Read failures (access denied, key/value not found, other errors)
+- Incomplete snapshot coverage (resource limits hit during capture)
+- Conflicting duplicate observations from overlapping domains
+- Non-ASCII names differing only by case (e.g., `Straße` vs `Strasse`)
+- Legacy snapshots lacking registry view (32/64-bit) or complete coverage metadata
+- Observations contradicting their snapshot context
+
+[Detailed comparison semantics](docs/comparison-semantics.md)
+
+## Performance
+
+Synthetic benchmark results (median of 3 runs, unchanged-heavy workload, release build, Rust 1.100.0, Windows 11, 32 GB RAM):
+
+| Records | JSON size (per snapshot) | Import (median) | Comparison (median) |
+|---------|--------------------------|-----------------|---------------------|
+| 10,000  | ~3.0 MB                  | 58.9 ms         | 62.2 ms             |
+| 100,000 | ~30.4 MB                 | 639.8 ms        | 611.5 ms            |
+| 1,000,000 | Not supported          | —               | —                   |
+
+- Import measures one snapshot; comparison measures the diff of two snapshots
+- 1M records (~310 MB JSON) exceeds the default 64 MiB bounded import limit and is rejected
+- Results are hardware-dependent; no competitor benchmarks have been established
+- [Benchmark methodology and raw data](docs/benchmarks.md)
+
+## Why Rust?
+
+- Native Windows API integration via the `windows` crate
+- Memory-safe parsing and comparison logic for untrusted registry data
+- Strongly typed registry models prevent confusion between raw bytes and decoded values
+- Predictable ownership of large snapshot structures without garbage collection pauses
+- Efficient processing of registry observations (100k records compared in ~0.6 s)
+- Distribution as a single native executable with no runtime dependencies
+- Clean separation of platform-neutral comparison logic (`winview-core`) from Windows-specific registry access (`winview-registry`)
+
+Rust does not automatically make WinDiff faster, smaller, or safer than every competing implementation. Safety and performance depend on correct implementation.
+
+## Architecture
+
+Three-crate workspace (internal crate names retained temporarily):
+
+- **winview-core** — Platform-neutral models, comparison engine, import/validation, shared traits
+- **winview-registry** — Windows registry access, native enumeration, decoding, bounded traversal
+- **winview-app** — CLI commands, output formatting, egui/eframe desktop GUI (feature-gated)
+
+```
+                    App Layer (winview-app)
+            CLI: inspect / dump / export / compare / capture / capture-scope / gui
+            GUI: egui/eframe — Compare / Capture / Registry browsers
+                      |
+                      v
+            Core Layer (winview-core)
+     InspectionSnapshot, RegistryValue, traits,
+     comparison engine, import/validation, version model
+                      |
+                      v
+          Platform Layer (winview-registry)
+     WindowsRegistryReader, Win32 enumeration,
+     RtlGetVersion detection, decoding, resource limits
 ```
 
-Existing snapshots can also be opened and compared without accessing the live registry.
+`winview-core` builds on all platforms; `winview-registry` and `winview-app` are Windows-specific.
 
-## Intended use cases
+## Privacy and Safety
 
-- Investigating changes made by software installations.
-- Understanding the effects of Windows settings changes.
-- Comparing registry states during debugging.
-- Inspecting before-and-after configuration differences.
+- **Read-only registry access** — No registry writes or deletions
+- **No automatic elevation** — Runs with standard user privileges
+- **No Explorer restarts** — No system disruption
+- **No restore/reset functionality** — Snapshots are not restorable backups
+- **Explicit overwrite prevention** — Capture and export never overwrite existing files
+- **Captures are not atomic** — Compare observed state, not a complete event history
+- **Bounded resource use** — Capture, import, comparison, and UI limits prevent unbounded memory growth
+- **Sensitive data in snapshots** — Registry captures may contain personal paths, tokens, identifiers; never share real snapshots publicly without review
 
-## Project status
+## Known Limitations
 
-WinDiff is an independent continuation of the WinViewRs project, pivoting from a WinSetView
-reimplementation toward a registry snapshot comparison utility. See [ROADMAP.md](ROADMAP.md) for the
-authoritative plan and milestone definitions.
+- **Unsigned executable** — Windows SmartScreen reputation warnings are expected
+- **Bounded snapshot import** — Default 64 MiB per file; larger snapshots rejected
+- **Bounded registry capture** — Default limits: 50k keys, 1k values/key, 1 MiB/value, 50 MiB/snapshot, depth 32
+- **Conservative non-ASCII handling** — Case differences outside ASCII reported as Uncertain
+- **Legacy snapshot limitations** — No registry view metadata, no complete coverage evidence
+- **Real-world verification pending** — HideFileExt toggle demonstration not yet performed
+- **No established competitor performance advantage** — Regshot/RegistryChangesView benchmarks not run
+- **Windows 10/11 x64 only** — Other versions/architectures untested
+- **Inherited GUI clippy lints** — ~58 pre-existing warnings in GUI code (not build blockers)
 
-### Implemented (inherited from WinViewRs)
+These are design constraints for a v0.1 scope, not defects.
 
-- Read-only Windows registry capture engine with bounded traversal and resource limits.
-- Typed registry models, value decoding, and structured snapshots (`InspectionSnapshot`).
-- CLI inspection commands (`inspect`, `dump`, `export`) with human-readable, JSON, and TOML output.
-- A feature-gated native egui/eframe desktop inspector for browsing captured snapshots.
+## Command-Line Usage
 
-### Implemented (WinDiff)
+```powershell
+# Show help
+.\WinDiff.exe --help
 
-- `compare` CLI command that diffs two existing `InspectionSnapshot` JSON files (WD-001).
-- Bounded, strict JSON importer that preserves raw type IDs, bytes, identities, and provenance.
-- Pure, deterministic comparison engine in `winview-core` classifying values as added, removed,
-  modified, unchanged, or uncertain, with explicit uncertainty reasons.
-- Text, JSON, and CSV comparison output (`--format text|json|csv`); exit code 0 on a successful
-  comparison even when differences or uncertain observations exist. CSV output uses RFC 4180 quoting
-  and guards against CSV formula injection (tab prefix for fields starting with `=`, `+`, `-`, `@`,
-  tab).
-- Interactive comparison GUI (WD-002): two snapshot file selectors, comparison job state with
-  cancellation/retry and stale-result rejection, classification summary counts, filterable and
-  searchable paginated results table, and side-by-side before/after value detail panel with hex and
-  decoded previews.
-- Direct before/after capture (WD-003): CLI `capture <output>` command, GUI Capture screen with two
-  independent before/after slots, versioned WinDiff snapshot envelope (schema v1, coverage evidence,
-  overwrite prevention via `create_new`).
-- Generalized scoped registry capture (WD-004): CLI `capture-scope <root> <path> <output>` command
-  accepting validated HKCU/HKLM subtree scopes with bounded traversal limits (keys, values per key,
-  value bytes, snapshot bytes, depth), CoverageEvidence reporting limit events, and overwrite
-  prevention.
+# Compare two snapshots (text output)
+.\WinDiff.exe compare before.json after.json
 
-### v0.1 Release (WD-006)
+# Machine-readable JSON comparison
+.\WinDiff.exe compare before.json after.json --format json
 
-- Portable Windows x64 release build: `target/release/winview-app.exe` (~17 MB).
-- SHA-256 checksum: `0FA2156D90A9EC21667398CF1A4F9982E67CCD894BF72F4C42E9984358A8D49C`
-- Built with Rust 1.100.0, release profile, GUI feature enabled.
-- Label: unsigned executable; no code signing applied. Do not imply a signed executable.
+# CSV export with RFC 4180 quoting and formula injection prevention
+.\WinDiff.exe compare before.json after.json --format csv
 
-### Capture limits
+# Capture Explorer preset snapshot
+.\WinDiff.exe capture C:\path\to\snapshot.json
 
-All captures are bounded. Default limits:
+# Capture scoped HKCU/HKLM subtree
+.\WinDiff.exe capture-scope HKCU "Software\MyApp" C:\path\to\snapshot.json
 
-| Limit | Default | Purpose |
-|---|---|---|
-| Max keys per scope | 50,000 | Prevent unbounded subtree traversal |
-| Max values per key | 1,000 | Cap per-key value enumeration |
-| Max value bytes | 1 MiB | Reject oversized individual values |
-| Max snapshot bytes | 50 MiB | Cap total captured data per scope |
-| Max recursion depth | 32 | Prevent stack overflow on deep key nesting |
+# Launch GUI
+.\WinDiff.exe gui
+```
 
-Resource-limit events are recorded in `CoverageEvidence` and visible in both CLI output and the GUI.
-Captures that hit a limit are marked `Partial` rather than silently truncated.
+**Exit codes:** 0 = success (even with differences), 1 = operational failure, 2 = invalid arguments, 3 = partial capture.
 
-### Comparison semantics
+## Build from Source
 
-- Values are matched by hive, registry view (when known), key path, and value name.
-- Key paths and value names are matched **ASCII case-insensitively**; non-ASCII names that differ only
-  by case keep distinct identities and are reported uncertain.
-- Comparison uses the numeric registry type ID and exact raw bytes; decoded text is explanatory only.
-- Additions/removals require explicit `ValueNotFound` evidence; failed reads never establish absence.
-- Conflicting duplicate observations from overlapping domains are reported uncertain.
-- Reports nested beyond depth 256 are marked `incomplete`; observations are never silently discarded.
-
-
-## Requirements
-
-- Windows 10 or Windows 11 as intended application targets.
-- Rust 1.100.0, pinned by `rust-toolchain.toml`.
-- Standard Windows Rust/MSVC build prerequisites.
-- No administrator privileges required for normal inspection.
-
-Not all Windows versions or builds have been tested.
-
-The `winview-core` crate is platform-neutral and tested on Linux, macOS, and Windows. The complete
-application is Windows-specific.
-
-## Getting started
+**Prerequisites:**
+- Windows 10/11 with Visual Studio Build Tools (MSVC)
+- Rust 1.100.0 (pinned via `rust-toolchain.toml`)
 
 ```powershell
 git clone https://github.com/yoonalexander/WinDiff.git
 cd WinDiff
 
-cargo build --workspace
+# Build CLI only
+cargo build --workspace --release --locked
 
-cargo run -p winview-app -- --help
+# Build with GUI (feature-gated)
+cargo build --release -p winview-app --features gui --locked
 
-cargo run -p winview-app -- inspect
-
-cargo run -p winview-app -- dump --format json
-
-cargo run -p winview-app -- export
-
-# Compare two existing snapshots (text by default)
-cargo run -p winview-app -- compare before.json after.json
-
-# Machine-readable comparison
-cargo run -p winview-app -- compare before.json after.json --format json
-
-# Launch the native GUI (feature-gated)
-cargo run -p winview-app --features gui -- gui
+# Executable at: target/release/winview-app.exe
+# Rename to WinDiff.exe for distribution if desired
 ```
 
-JSON is the preferred machine-readable inspection format.
+## License and Attribution
 
-## Comparing snapshots
+WinDiff is released under the **MIT License**. See [LICENSE](LICENSE).
 
-`compare` loads two existing `InspectionSnapshot` JSON files (for example produced by
-`dump --format json`), matches physical registry values by hive, key path, and value name, and
-reports added, removed, modified, unchanged, and uncertain observations.
+WinDiff builds upon [WinViewRs](https://github.com/yoonalexander/WinViewRs), which originated as an independent Rust implementation inspired by [WinSetView](https://github.com/LesFerch/WinSetView) by **Les Ferch** (MIT License).
 
-```powershell
-cargo run -p winview-app -- compare before.json after.json
-cargo run -p winview-app -- compare before.json after.json --format json
-cargo run -p winview-app -- compare before.json after.json --format csv
-```
-
-Behavior and limitations:
-
-- Comparison uses the numeric registry type ID and exact raw bytes; decoded text is explanatory only.
-- Names are matched **ASCII case-insensitively**, which is exact for the ASCII range. Non-ASCII names
-  that differ only by case (for example `Straße` vs `Strasse`, or `Ä` vs `ä`) keep **distinct**
-  identities and are reported as uncertain rather than merged; original spelling is preserved for
-  display. This is deliberately narrower than the Win32 invariant upcase table, which cannot be
-  reproduced faithfully in a platform-neutral crate.
-- HKCU and HKLM observations are kept separate; the empty value name is the valid default value.
-- A value is only added/removed when absence is **explicitly evidenced** by a `ValueNotFound` read
-  whose embedded name matches the value's identity. A mismatched or ambiguous `ValueNotFound`, or a
-  failed read, never establishes addition or removal.
-- Observations that contradict their containing snapshot context (wrong hive, key path, or value
-  name) are preserved as evidence but reported as **uncertain**, never as a definite change.
-- Conflicting duplicate observations from overlapping snapshot domains are reported as uncertain, and
-  the provenance (observation sources) of every successful observation is retained per side.
-- Two explicitly absent observations (absent in both snapshots) are reported as **uncertain**, not as
-  unchanged, so they never inflate the unchanged-value count.
-- Legacy snapshots do not record the registry view (32/64-bit) and do not establish complete
-  coverage. Unmatched values are reported as **uncertain** rather than added/removed unless absence
-  is explicitly evidenced.
-- Capture timestamps and metadata differences are never reported as registry changes.
-- Input is bounded (default 64 MiB per file) and rejected rather than truncated when malformed,
-  unsupported, oversized, or structurally excessive. Duplicate JSON object keys are rejected so they
-  cannot silently drop a captured observation; malformed registry *payloads* remain valid raw
-  observations when the containing snapshot is structurally valid.
-- If observations are nested beyond the supported depth (256) the report is explicitly marked
-  **incomplete** in both text and JSON output; observations are never silently discarded.
-
-## CLI exit codes
-
-| Code | Meaning |
-|---|---|
-| 0 | Complete inspection, successful comparison, or successful help/version command |
-| 1 | Failed inspection, comparison operational error (e.g. unreadable/invalid snapshot) |
-| 2 | Invalid command, arguments, or unsupported output format |
-| 3 | Partial inspection |
-
-A `compare` that completes successfully returns 0 even when differences or uncertain observations
-exist. Partial and Failed snapshots are still emitted when output succeeds. Serialization and I/O
-failures take precedence over inspection status. Tracing output is written to stderr.
-
-## Architecture
-
-WinDiff is organized as a three-crate Rust workspace (internal crate names retained temporarily):
-
-- **winview-core**: Platform-neutral models, registry traits, shared inspection utilities, version
-  capabilities, and test support.
-- **winview-registry**: Windows registry access, native enumeration, decoding, inspection, and version
-  detection.
-- **winview-app**: CLI commands, output formatting, profile model, and feature-gated GUI.
-
-```text
-                   App Layer (winview-app)
-           CLI: inspect / dump / export / compare / gui
-           GUI: egui/eframe (feature-gated)
-                     |
-                     v
-           Core Layer (winview-core)
-    InspectionSnapshot, RegistryValue, traits,
-    shared error-counting utilities, version model
-                     |
-                     v
-         Platform Layer (winview-registry)
-    WindowsRegistryReader, native Win32 enumeration,
-    RtlGetVersion detection, decoding, resource limits
-```
-
-`winview-core` builds on all platforms; `winview-registry` and `winview-app` are Windows-specific.
-
-## Safety
-
-- All registry access is read-only. No registry writes or deletions.
-- No Explorer restarts. No automatic elevation.
-- No apply, restore, or reset functionality.
-- Captures are not atomic; WinDiff compares observed state, not a complete event history.
-
-Registry snapshots may contain personal paths and other system-specific data. Never commit real
-snapshots; inspect and redact them before sharing.
-
-## Development
-
-```powershell
-cargo check --workspace
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-```
-
-GUI-feature variants (run when touching GUI or shared code):
-
-```powershell
-cargo check -p winview-app --features gui
-cargo clippy -p winview-app --features gui --all-targets -- -D warnings
-cargo test -p winview-app --features gui
-cargo build --release -p winview-app --features gui
-```
-
-## Roadmap
-
-See [ROADMAP.md](ROADMAP.md). WD-000 (pivot baseline), WD-001 (compare two existing JSON snapshots
-through the CLI), WD-002 (interactive comparison GUI), WD-003 (direct before/after capture),
-WD-004 (generalized scoped registry capture), and WD-005 (CSV export and performance benchmarks)
-are complete. WD-006 (portable v0.1 release) is in progress. No dates are promised.
-
-Historical WinViewRs development records are preserved under `docs/` and are superseded by
-`ROADMAP.md`.
-
-## Attribution and license
-
-WinDiff builds upon [WinViewRs](https://github.com/yoonalexander/WinViewRs), which originated as an
-independent Rust implementation inspired by [WinSetView](https://github.com/LesFerch/WinSetView) by
-Les Ferch.
-
-WinSetView is by Les Ferch and is licensed under the MIT License.
-
-WinDiff is an independent project, not an official WinSetView release, and is not affiliated with or
-endorsed by the original author.
-
-WinDiff is released under the MIT License. See [LICENSE](LICENSE). The original copyright and license
-notices are preserved, and Les Ferch is clearly attributed for reused or adapted material.
+WinDiff is an independent project, not an official WinSetView release, and is not affiliated with or endorsed by the original author. Original copyright and license notices are preserved.

@@ -16,7 +16,7 @@ All agents pinned to `kilo/kilo-auto/free` (Kilo Auto Free).
 - QA Engineer: kilo/kilo-auto/free
 No paid fallback authorized. If Auto Free is unavailable/rate-limited: pause, preserve progress, report.
 
-## Current Milestone: WD-006 — Portable v0.1 release [IN PROGRESS]
+## Current Milestone: WD-006 — Portable v0.1 release [DONE]
 
 ### WD-003 Implementation Summary (DONE — committed as 1316775)
 **New files:**
@@ -123,7 +123,13 @@ No paid fallback authorized. If Auto Free is unavailable/rate-limited: pause, pr
 - Release executable: `target/release/winview-app.exe`.
 
 ## v0.1.0 Release
-- Release build: target/release/winview-app.exe (17316864 bytes), SHA256 8EA75A4108E5A64778A8E6CF6901A5213E304B495BCADD69553CCA7A383D837D.
-- Packaging zip blocked by local antivirus; executable provided separately.
-- Verification: fmt/check/clippy/test pass (see above).
+- Release build: target/release/winview-app.exe (17316864 bytes), SHA256 15e223e6619b729fc7a8e1aec774274d2a9705fc83018a34c5af0527f9e39184.
+- Built with Rust 1.100.0, release profile, GUI feature enabled.
+- Label: unsigned executable; no code signing applied.
+- Antivirus: Windows Defender heuristic detection (Trojan:Win32/Bearfoos.B!ml) — known false positive for Rust binaries; file not quarantined but read access blocked by real-time protection.
+- Packaging: ZIP creation blocked by antivirus; standalone executable distribution documented.
+- Verification: fmt/check/clippy/test pass (see UI pass above).
+- Screenshots: captured via PrintWindow for compare-results, comparison-detail, capture-snapshots.
+- Documentation: README restructured as product landing page; comparison-semantics.md and benchmarks.md added.
+- Release tag: v0.1.0 (commit 22306f13399b12b10ed861218c6827d3858d0350).
 

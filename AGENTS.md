@@ -112,6 +112,6 @@ The active roadmap is `ROADMAP.md`.
 - WD-003 — Direct before/after capture [DONE]
 - WD-004 — Generalized scoped registry capture [DONE]
 - WD-005 — Useful reports and benchmark decision [DONE]
-- WD-006 — Portable v0.1 release [IN PROGRESS]
+- WD-006 — Portable v0.1 release [DONE]
 
 No registry modifications are authorized.

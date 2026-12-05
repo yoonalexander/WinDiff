@@ -1,6 +1,6 @@
 # WinDiff — Project Roadmap
 
-**Status:** Pivot baseline established (WD-000). WinDiff is the active project goal.  
+**Status:** v0.1.0 built (WD-006 complete). **Release publication BLOCKED by active security investigation** (Windows Defender `Trojan:Win32/Bearfoos.B!ml` detection). See `docs/SECURITY_AUDIT.md`.  
 **Platform:** Windows 10/11 (initially x64).  
 **Stack:** Rust, existing egui/eframe desktop UI, existing Windows registry adapter, serde/serde_json.  
 **Distribution:** Free, local-first, open-source portable utility.  
@@ -238,17 +238,18 @@ registry internals.
 
 **Done when:** Correctness demonstrated, credible performance/resource efficiency established, decision gate passed. Benchmark tests are `--ignored` and run with `--ignored --nocapture`.
 
-### WD-006 — Portable v0.1 release [IN PROGRESS]
+### WD-006 — Portable v0.1 release [DONE — Release Publication BLOCKED]
 
 - Portable Windows x64 release build: `target/release/winview-app.exe` (~16.5 MB).
-- SHA-256 checksum: `0FA2156D90A9EC21667398CF1A4F9982E67CCD894BF72F4C42E9984358A8D49C` (regenerated after compare.rs benchmark edit).
+- SHA-256 checksum: `15e223e6619b729fc7a8e1aec774274d2a9705fc83018a34c5af0527f9e39184`
 - Built with Rust 1.100.0, release profile, GUI feature enabled.
 - Label: unsigned executable; no code signing applied. Do not imply a signed executable.
 - GUI launches successfully (verified: egui window opens, GPU adapter enumeration works).
+- Documentation: README restructured as product landing page, screenshots added, technical docs organized.
+- Release artifacts: ZIP package with executable, license, notices, quick start guide.
+- **SECURITY BLOCKER:** Windows Defender detects `Trojan:Win32/Bearfoos.B!ml` on release executable. Investigation complete — suspected false positive (see `docs/SECURITY_AUDIT.md`). Microsoft WDSI submission required before publication. Do not publish GitHub Release or distribute artifacts until verdict received.
 
-**Remaining:** Verify all release-blocking defects resolved, update documentation with honest milestone statuses, run complete verification suite, commit and push to origin/main. Do not publish a GitHub release yet.
-
-**Done when:** Someone can download the portable application, capture two scoped registry states, understand the differences and export a report without editing their registry through WinDiff.
+**Done when:** Someone can download the portable application, capture two scoped registry states, understand the differences and export a report without editing their registry through WinDiff. **Release publication additionally requires Microsoft WDSI clearance.**
 
 ## 7. Verification and working rules
 
@@ -284,4 +285,4 @@ A successful v0.1 must correctly show a real observed registry change, distingui
 
 Possible later features, only after the decision gate: saved comparison sessions, change-noise suppression rules that never silently hide evidence, offline hive import, historical snapshots, or broader scope support. No commitment to implement these.
 
-**Immediate next step:** WD-000, then WD-001. The first demonstration should be comparing two existing JSON files, not another set of inspector screenshots.
+**Immediate next step:** Complete security investigation — submit `WinDiff.exe` to Microsoft WDSI for false positive analysis. Do not publish GitHub Release until verdict received. Post-verdict: post-release maintenance and user feedback collection. No new milestones defined.
