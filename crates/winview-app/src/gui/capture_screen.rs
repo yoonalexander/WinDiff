@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use eframe::egui;
 
-use super::style::{helpers, ThemeColors};
+use super::style::{helpers, space, text, ThemeColors};
 use winview_core::envelope::CoverageEvidence;
 
 /// Owned result of a completed capture, used to render status without borrowing
@@ -233,56 +233,51 @@ impl CaptureSlot {
     }
 
     fn show(&mut self, ui: &mut egui::Ui, title: &str, colors: &ThemeColors) {
-        egui::Frame::new()
-            .fill(colors.panel_background)
-            .stroke(egui::Stroke::new(1.0, colors.border))
-            .corner_radius(egui::CornerRadius::same(6))
-            .inner_margin(egui::Margin::symmetric(16, 12))
-            .show(ui, |ui| {
-                helpers::section_heading(ui, title);
+        helpers::surface(ui, |ui| {
+            helpers::section_heading(ui, title);
 
-                let loading = self.job.is_loading();
+            let loading = self.job.is_loading();
 
-                ui.add_enabled(
-                    !loading,
-                    egui::TextEdit::singleline(&mut self.destination)
-                        .desired_width(f32::INFINITY)
-                        .hint_text("C:\\Users\\YourName\\Documents\\windiff-before.json"),
-                );
+            ui.add_enabled(
+                !loading,
+                egui::TextEdit::singleline(&mut self.destination)
+                    .desired_width(f32::INFINITY)
+                    .hint_text("C:\\Users\\YourName\\Documents\\windiff-before.json"),
+            );
 
-                ui.add_space(8.0);
+            ui.add_space(space::SP2);
 
-                let has_path = !self.destination.trim().is_empty();
-                ui.horizontal_wrapped(|ui| {
-                    if ui
-                        .add_enabled(!loading && has_path, helpers::primary_button("Capture"))
-                        .clicked()
-                    {
-                        self.start();
-                    }
+            let has_path = !self.destination.trim().is_empty();
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add_enabled(!loading && has_path, helpers::primary_button("Capture"))
+                    .clicked()
+                {
+                    self.start();
+                }
 
-                    ui.add_space(8.0);
+                ui.add_space(space::SP2);
 
-                    if ui
-                        .add_enabled(loading, egui::Button::new("Cancel"))
-                        .clicked()
-                    {
-                        self.cancel();
-                    }
+                if ui
+                    .add_enabled(loading, helpers::secondary_button("Cancel"))
+                    .clicked()
+                {
+                    self.cancel();
+                }
 
-                    ui.add_space(8.0);
+                ui.add_space(space::SP2);
 
-                    if ui
-                        .add_enabled(!loading, egui::Button::new("Clear"))
-                        .clicked()
-                    {
-                        self.reset();
-                    }
-                });
-
-                ui.add_space(8.0);
-                self.show_status(ui, colors);
+                if ui
+                    .add_enabled(!loading, helpers::ghost_button("Clear"))
+                    .clicked()
+                {
+                    self.reset();
+                }
             });
+
+            ui.add_space(space::SP2);
+            self.show_status(ui, colors);
+        });
     }
 
     fn show_status(&self, ui: &mut egui::Ui, colors: &ThemeColors) {
@@ -293,17 +288,17 @@ impl CaptureSlot {
                         "Enter a destination path and click Capture. \
                          Existing files are never overwritten.",
                     )
-                    .size(12.0)
+                    .size(text::SMALL)
                     .color(colors.text_secondary),
                 );
             }
             CaptureJobState::Loading { .. } => {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.add_space(8.0);
+                    ui.add_space(space::SP2);
                     ui.label(
                         egui::RichText::new("Capturing read-only snapshot...")
-                            .size(12.0)
+                            .size(text::SMALL)
                             .color(colors.text_secondary),
                     );
                 });
@@ -314,18 +309,18 @@ impl CaptureSlot {
             CaptureJobState::Error(error) => {
                 ui.label(
                     egui::RichText::new(format!("Capture failed: {error}"))
-                        .size(12.0)
+                        .size(text::SMALL)
                         .color(colors.error),
                 );
                 if let Some(saved) = &self.last_saved {
-                    ui.add_space(4.0);
+                    ui.add_space(space::SP1);
                     ui.label(
                         egui::RichText::new(format!(
                             "Previous snapshot preserved: {}",
                             saved.path.display()
                         ))
-                        .size(11.0)
-                        .color(colors.text_secondary),
+                        .size(text::MICRO)
+                        .color(colors.text_muted),
                     );
                 }
             }
@@ -335,11 +330,11 @@ impl CaptureSlot {
     fn show_outcome(&self, ui: &mut egui::Ui, outcome: &CaptureOutcome, colors: &ThemeColors) {
         ui.label(
             egui::RichText::new(format!("Saved: {}", outcome.path.display()))
-                .size(12.0)
+                .size(text::SMALL)
                 .strong()
                 .color(colors.success),
         );
-        ui.add_space(4.0);
+        ui.add_space(space::SP1);
         helpers::key_value_row(ui, "Captured at", &outcome.captured_at, false);
         helpers::key_value_row(ui, "Status", &outcome.status, false);
         helpers::key_value_row(
@@ -368,7 +363,7 @@ impl CaptureSlot {
         );
 
         if coverage.has_limit_events() {
-            ui.add_space(2.0);
+            ui.add_space(space::SP1);
             ui.label(
                 egui::RichText::new(format!(
                     "Limit detail — depth: {}, keys: {}, values/key: {}, \
@@ -379,7 +374,7 @@ impl CaptureSlot {
                     coverage.value_size_limit_events,
                     coverage.snapshot_size_limit_events
                 ))
-                .size(11.0)
+                .size(text::MICRO)
                 .color(colors.warning),
             );
         }
@@ -434,18 +429,18 @@ impl CaptureScreen {
             });
         } else {
             self.before.show(ui, "Before snapshot", &colors);
-            ui.add_space(12.0);
+            ui.add_space(space::SP3);
             self.after.show(ui, "After snapshot", &colors);
         }
 
-        ui.add_space(8.0);
+        ui.add_space(space::SP2);
         ui.label(
             egui::RichText::new(
                 "Captures are read-only and are not restorable registry backups. \
                  A failed or cancelled attempt preserves the previous snapshot.",
             )
-            .size(11.0)
-            .color(colors.text_secondary),
+            .size(text::MICRO)
+            .color(colors.text_muted),
         );
 
         if repaint {
