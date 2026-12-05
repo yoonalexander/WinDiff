@@ -91,3 +91,33 @@ No paid fallback authorized. If Auto Free is unavailable/rate-limited: pause, pr
 - CLI `capture <output>` command saves a snapshot to file — `cli::capture::run_capture`
 - Complete before/after workflow runs in WinDiff without relying on the legacy CLI — GUI Capture screen + Compare screen
 - Verification: all pass (see above)
+
+## WD-006 UI Pass — Restore clean white and blue light theme
+
+### Root cause of the dark/unreadable rendering
+- eframe 0.37's default `App::clear_color` is near-black `rgba(12,12,12,180)`, and the root sidebar/central panels were painted with `Color32::TRANSPARENT`, so the dark clear color showed through the whole window.
+- egui's default theme preference is `System`; on a dark-mode Windows host this selected the dark visuals. `configure_style` only forced light *text* colors onto the light style, so the result was dark text over the near-black clear color (unreadable).
+- The style module was unchanged from the inherited WinViewRs baseline; the regression was the combination of the dark default clear color + transparent panels + `System` theme preference, not a single hardcoded color.
+
+### Fix
+- `crates/winview-app/src/gui/style.rs` — centralized `palette` module with the exact required palette (#FFFFFF background, #F5F8FC sidebar, #F8FAFC surface, #2563EB accent, #DCEAFF selection, #1E293B/#64748B text, #DCE4EE borders, #15803D/#DC2626/#B45309 status). `configure_style` now calls `ctx.set_theme(ThemePreference::Light)`, applies the light style to both stored `Light` and `Dark` slots, and defines readable inactive/hovered/active/open/noninteractive widget states. Added `helpers::primary_button` (blue fill, white text).
+- `crates/winview-app/src/gui/app.rs` — `clear_color` now returns white; sidebar paints `#F5F8FC` and the central panel paints `#FFFFFF`; `InspectorPage::Comparison` is now the `#[default]` startup page; primary action buttons use `helpers::primary_button`.
+- `crates/winview-app/src/gui/compare_screen.rs`, `capture_screen.rs` — primary action buttons (Compare, Capture) use the blue primary style.
+- `crates/winview-app/src/gui/folder_types.rs`, `registry_browser.rs` — selected list rows use `colors.selection`; wide-mode master/detail panels use opaque sidebar/background fills.
+
+### Verification Results (UI pass)
+| Command | Result |
+|---|---|
+| `cargo fmt --all -- --check` | PASS |
+| `cargo check --workspace` | PASS |
+| `cargo clippy --workspace --all-targets -- -D warnings` | PASS |
+| `cargo test --workspace` | PASS — 277 passed, 11 ignored |
+| `cargo check -p winview-app --features gui` | PASS |
+| `cargo test -p winview-app --features gui` | PASS — 137 passed (116 lib + 21 integration), 2 ignored |
+| `cargo clippy -p winview-app --features gui --all-targets -- -D warnings` | FAILS — 58 inherited GUI lint errors (unchanged pre-existing count; 0 new) |
+| `cargo build --release -p winview-app --features gui` | PASS |
+| `git diff --check` | PASS |
+
+- Runtime visual verification: launched the release/debug GUI and captured the window via `PrintWindow`. Compare (default) screen: main content = RGB(255,255,255), sidebar = RGB(245,248,252), ~71% near-white, ~3% dark text, blue accents present. Overview screen identical distribution. Light theme is forced in code (`set_theme(Light)` + both stored themes + white clear color), so it is independent of the Windows system theme.
+- Independent review/QA: a general review subagent audited palette values, light-mode enforcement, widget-state contrast, default page, and per-screen fills — PASS after the wide-mode opaque-panel consistency fix. (The `project-lead` Agent Manager workflow is not exposed as a Task subagent type in this environment; a general reviewer was used instead.)
+- Release executable: `target/release/winview-app.exe`.

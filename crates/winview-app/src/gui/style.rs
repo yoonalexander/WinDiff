@@ -2,9 +2,56 @@
 
 use eframe::egui;
 
+/// Centralized WinDiff light-theme palette.
+///
+/// Every screen and helper derives its colors from this module so the visual
+/// direction stays consistent and readable. The palette is a clean white and
+/// blue native-Windows utility look.
+pub mod palette {
+    use eframe::egui::Color32;
+
+    /// Main content background.
+    pub const BACKGROUND: Color32 = Color32::from_rgb(0xFF, 0xFF, 0xFF);
+    /// Sidebar background (light blue-gray).
+    pub const SIDEBAR: Color32 = Color32::from_rgb(0xF5, 0xF8, 0xFC);
+    /// Secondary surfaces such as cards and detail panels.
+    pub const SURFACE: Color32 = Color32::from_rgb(0xF8, 0xFA, 0xFC);
+    /// Primary accent (blue).
+    pub const ACCENT: Color32 = Color32::from_rgb(0x25, 0x63, 0xEB);
+    /// Selected navigation / selected row background.
+    pub const SELECTION: Color32 = Color32::from_rgb(0xDC, 0xEA, 0xFF);
+    /// Primary text.
+    pub const TEXT: Color32 = Color32::from_rgb(0x1E, 0x29, 0x3B);
+    /// Secondary text.
+    pub const TEXT_SECONDARY: Color32 = Color32::from_rgb(0x64, 0x74, 0x8B);
+    /// Borders and separators.
+    pub const BORDER: Color32 = Color32::from_rgb(0xDC, 0xE4, 0xEE);
+    /// Success state.
+    pub const SUCCESS: Color32 = Color32::from_rgb(0x15, 0x80, 0x3D);
+    /// Error state.
+    pub const ERROR: Color32 = Color32::from_rgb(0xDC, 0x26, 0x26);
+    /// Warning state.
+    pub const WARNING: Color32 = Color32::from_rgb(0xB4, 0x53, 0x09);
+    /// Subtle hover fill for interactive surfaces.
+    pub const HOVER: Color32 = Color32::from_rgb(0xEA, 0xF2, 0xFE);
+    /// Disabled control fill.
+    pub const DISABLED: Color32 = Color32::from_rgb(0xF1, 0xF5, 0xF9);
+}
+
 /// Shared visual style configuration for the application.
-/// Configured once at startup and applied globally.
+///
+/// Configured once at startup and applied globally. The application forces a
+/// single light theme regardless of the Windows system theme so text is always
+/// dark-on-light and readable.
 pub fn configure_style(ctx: &egui::Context) {
+    use palette as p;
+
+    // Force light mode regardless of the OS/window theme preference. This is the
+    // key fix for the previous dark-background/dark-text regression: egui's
+    // default preference is `System`, which on a dark-mode host selected the
+    // dark visuals while the app painted dark text.
+    ctx.set_theme(egui::ThemePreference::Light);
+
     let mut style = (*ctx.style_of(egui::Theme::Light)).clone();
 
     // Typography
@@ -36,72 +83,115 @@ pub fn configure_style(ctx: &egui::Context) {
     style.spacing.indent = 16.0;
 
     // Corner radius
-    let radius = 6.0;
-    style.visuals.window_corner_radius = radius.into();
-    style.visuals.menu_corner_radius = radius.into();
+    let radius = egui::CornerRadius::same(6);
+    style.visuals.window_corner_radius = radius;
+    style.visuals.menu_corner_radius = radius;
 
-    // Restrained blue accent for selection and primary actions
-    let accent = egui::Color32::from_rgb(0, 102, 204);
-    style.visuals.selection.bg_fill = accent.gamma_multiply(0.15);
-    style.visuals.selection.stroke = egui::Stroke::new(1.0, accent);
-    style.visuals.widgets.active.bg_fill = accent.gamma_multiply(0.12);
-    style.visuals.widgets.active.fg_stroke = egui::Stroke::new(1.0, accent);
-    style.visuals.widgets.hovered.bg_fill = accent.gamma_multiply(0.08);
-    style.visuals.widgets.hovered.fg_stroke = egui::Stroke::new(1.0, accent);
-    style.visuals.widgets.inactive.bg_fill = accent.gamma_multiply(0.05);
+    // Surfaces and text
+    let visuals = &mut style.visuals;
+    visuals.dark_mode = false;
+    visuals.override_text_color = None;
+    visuals.weak_text_color = Some(p::TEXT_SECONDARY);
+    visuals.panel_fill = p::BACKGROUND;
+    visuals.window_fill = p::BACKGROUND;
+    visuals.extreme_bg_color = p::SURFACE;
+    visuals.text_edit_bg_color = Some(p::BACKGROUND);
+    visuals.faint_bg_color = p::SURFACE;
+    visuals.code_bg_color = p::DISABLED;
+    visuals.window_stroke = egui::Stroke::new(1.0, p::BORDER);
+    visuals.window_shadow = egui::Shadow::NONE;
+    visuals.popup_shadow = egui::Shadow::NONE;
+    visuals.warn_fg_color = p::WARNING;
+    visuals.error_fg_color = p::ERROR;
+    visuals.hyperlink_color = p::ACCENT;
 
-    // Links use accent color
-    style.visuals.hyperlink_color = accent;
+    // Selection (selected rows, selected text, selected nav items)
+    visuals.selection.bg_fill = p::SELECTION;
+    visuals.selection.stroke = egui::Stroke::new(1.0, p::ACCENT);
+
+    // Text cursor
+    visuals.text_cursor.stroke = egui::Stroke::new(1.5, p::ACCENT);
+
+    // Widget states: readable dark text on light fills in every state.
+    let w = &mut visuals.widgets;
+
+    w.noninteractive.bg_fill = p::SURFACE;
+    w.noninteractive.weak_bg_fill = p::SURFACE;
+    w.noninteractive.fg_stroke = egui::Stroke::new(1.0, p::TEXT);
+    w.noninteractive.bg_stroke = egui::Stroke::new(1.0, p::BORDER);
+    w.noninteractive.corner_radius = radius;
+    w.noninteractive.expansion = 0.0;
+
+    w.inactive.bg_fill = p::BACKGROUND;
+    w.inactive.weak_bg_fill = p::BACKGROUND;
+    w.inactive.fg_stroke = egui::Stroke::new(1.0, p::TEXT);
+    w.inactive.bg_stroke = egui::Stroke::new(1.0, p::BORDER);
+    w.inactive.corner_radius = radius;
+    w.inactive.expansion = 0.0;
+
+    w.hovered.bg_fill = p::HOVER;
+    w.hovered.weak_bg_fill = p::HOVER;
+    w.hovered.fg_stroke = egui::Stroke::new(1.0, p::TEXT);
+    w.hovered.bg_stroke = egui::Stroke::new(1.0, p::ACCENT);
+    w.hovered.corner_radius = radius;
+    w.hovered.expansion = 0.0;
+
+    w.active.bg_fill = p::SELECTION;
+    w.active.weak_bg_fill = p::SELECTION;
+    w.active.fg_stroke = egui::Stroke::new(1.0, p::TEXT);
+    w.active.bg_stroke = egui::Stroke::new(1.0, p::ACCENT);
+    w.active.corner_radius = radius;
+    w.active.expansion = 0.0;
+
+    w.open.bg_fill = p::SELECTION;
+    w.open.weak_bg_fill = p::SELECTION;
+    w.open.fg_stroke = egui::Stroke::new(1.0, p::TEXT);
+    w.open.bg_stroke = egui::Stroke::new(1.0, p::ACCENT);
+    w.open.corner_radius = radius;
+    w.open.expansion = 0.0;
 
     // Consistent button sizing
     style.spacing.interact_size = egui::vec2(100.0, 32.0);
 
+    // Apply the same light style to both stored themes so a stray theme switch
+    // can never reintroduce the dark rendering.
     ctx.set_style_of(egui::Theme::Light, style.clone());
     ctx.set_style_of(egui::Theme::Dark, style);
 }
 
-/// Semantic color helpers derived from the active theme.
+/// Semantic color helpers derived from the active (light) theme.
+#[derive(Copy, Clone, Debug)]
 pub struct ThemeColors {
     pub background: egui::Color32,
+    pub sidebar: egui::Color32,
     pub panel_background: egui::Color32,
     pub text: egui::Color32,
     pub text_secondary: egui::Color32,
     pub border: egui::Color32,
     pub accent: egui::Color32,
+    pub selection: egui::Color32,
     pub success: egui::Color32,
     pub warning: egui::Color32,
     pub error: egui::Color32,
 }
 
 impl ThemeColors {
-    pub fn from_style(style: &egui::Style) -> Self {
-        let visuals = &style.visuals;
-        let is_dark = visuals.dark_mode;
-
-        if is_dark {
-            Self {
-                background: visuals.panel_fill,
-                panel_background: visuals.extreme_bg_color,
-                text: visuals.text_color(),
-                text_secondary: visuals.weak_text_color(),
-                border: visuals.window_stroke.color,
-                accent: egui::Color32::from_rgb(80, 160, 255),
-                success: egui::Color32::from_rgb(80, 200, 120),
-                warning: egui::Color32::from_rgb(255, 180, 60),
-                error: egui::Color32::from_rgb(255, 100, 100),
-            }
-        } else {
-            Self {
-                background: visuals.panel_fill,
-                panel_background: visuals.extreme_bg_color,
-                text: visuals.text_color(),
-                text_secondary: visuals.weak_text_color(),
-                border: visuals.window_stroke.color,
-                accent: egui::Color32::from_rgb(0, 102, 204),
-                success: egui::Color32::from_rgb(0, 160, 80),
-                warning: egui::Color32::from_rgb(200, 140, 0),
-                error: egui::Color32::from_rgb(200, 60, 60),
-            }
+    /// Returns the centralized light palette. The application forces light mode,
+    /// so the palette is returned directly rather than inferred from the style.
+    pub fn from_style(_style: &egui::Style) -> Self {
+        use palette as p;
+        Self {
+            background: p::BACKGROUND,
+            sidebar: p::SIDEBAR,
+            panel_background: p::SURFACE,
+            text: p::TEXT,
+            text_secondary: p::TEXT_SECONDARY,
+            border: p::BORDER,
+            accent: p::ACCENT,
+            selection: p::SELECTION,
+            success: p::SUCCESS,
+            warning: p::WARNING,
+            error: p::ERROR,
         }
     }
 }
@@ -109,6 +199,13 @@ impl ThemeColors {
 /// Reusable presentation helpers.
 pub mod helpers {
     use super::*;
+
+    /// A primary action button: blue fill with white text.
+    pub fn primary_button(label: &str) -> egui::Button<'static> {
+        egui::Button::new(egui::RichText::new(label.to_string()).color(egui::Color32::WHITE))
+            .fill(palette::ACCENT)
+            .stroke(egui::Stroke::new(1.0, palette::ACCENT))
+    }
 
     /// Render a summary card with a title, value, and optional subtitle.
     pub fn summary_card(ui: &mut egui::Ui, title: &str, value: &str, subtitle: Option<&str>) {
@@ -219,7 +316,6 @@ pub mod helpers {
 
     /// Render a read-only text field that supports selection and wrapping.
     pub fn readonly_text(ui: &mut egui::Ui, text: &str, monospace: bool) {
-        let colors = ThemeColors::from_style(&ui.style());
         let text_style = if monospace {
             egui::TextStyle::Monospace
         } else {
@@ -242,7 +338,7 @@ pub mod helpers {
             ui.allocate_response(egui::vec2(ui.available_width(), 40.0), egui::Sense::click());
 
         let bg = if selected {
-            colors.accent.gamma_multiply(0.12)
+            colors.selection
         } else if response.hovered() {
             colors.accent.gamma_multiply(0.06)
         } else {
@@ -282,7 +378,7 @@ pub mod helpers {
         );
 
         let bg = if selected {
-            colors.accent.gamma_multiply(0.12)
+            colors.selection
         } else if response.hovered() {
             colors.accent.gamma_multiply(0.06)
         } else {

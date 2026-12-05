@@ -255,7 +255,7 @@ impl CaptureSlot {
                 let has_path = !self.destination.trim().is_empty();
                 ui.horizontal_wrapped(|ui| {
                     if ui
-                        .add_enabled(!loading && has_path, egui::Button::new("Capture"))
+                        .add_enabled(!loading && has_path, helpers::primary_button("Capture"))
                         .clicked()
                     {
                         self.start();

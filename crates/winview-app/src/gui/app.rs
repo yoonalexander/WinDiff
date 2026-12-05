@@ -23,11 +23,11 @@ use super::style::{helpers, StatusKind, ThemeColors, SIDEBAR_WIDTH, WIDE_WINDOW_
 
 #[derive(Default, PartialEq, Eq, Copy, Clone)]
 enum InspectorPage {
-    #[default]
     Overview,
     FolderTypes,
     Advanced,
     RegistryDomains,
+    #[default]
     Comparison,
     Capture,
 }
@@ -48,6 +48,12 @@ pub struct WinViewApp {
 }
 
 impl eframe::App for WinViewApp {
+    /// Paint the framebuffer white so the forced light theme never shows the
+    /// eframe default near-black clear color behind transparent/rounded areas.
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        super::style::palette::BACKGROUND.to_normalized_gamma_f32()
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         if !self.style_configured {
             super::style::configure_style(ui.ctx());
@@ -64,20 +70,21 @@ impl eframe::App for WinViewApp {
         let available_width = ui.available_width();
         let is_wide = available_width >= WIDE_WINDOW_THRESHOLD;
         let sidebar_w = if is_wide { SIDEBAR_WIDTH } else { 0.0 };
+        let colors = ThemeColors::from_style(ui.style());
 
         if is_wide {
             egui::Panel::left("navigation_sidebar")
                 .exact_size(sidebar_w)
                 .resizable(false)
                 .show_separator_line(false)
-                .frame(egui::Frame::new().fill(egui::Color32::TRANSPARENT))
+                .frame(egui::Frame::new().fill(colors.sidebar))
                 .show(ui, |ui| {
                     self.show_sidebar(ui);
                 });
         }
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(egui::Color32::TRANSPARENT))
+            .frame(egui::Frame::new().fill(colors.background))
             .show(ui, |ui| {
                 self.show_main_content(ui, is_wide);
             });
@@ -235,7 +242,7 @@ impl WinViewApp {
             );
             ui.add_space(24.0);
             if ui
-                .add_enabled(true, egui::Button::new("Run inspection"))
+                .add_enabled(true, helpers::primary_button("Run inspection"))
                 .clicked()
             {
                 self.start_inspection();
@@ -275,7 +282,7 @@ impl WinViewApp {
             );
             ui.add_space(24.0);
             if ui
-                .add_enabled(true, egui::Button::new("Try again"))
+                .add_enabled(true, helpers::primary_button("Try again"))
                 .clicked()
             {
                 self.start_inspection();
@@ -413,7 +420,7 @@ impl WinViewApp {
             };
 
             if ui
-                .add_enabled(!disabled, egui::Button::new(button_label))
+                .add_enabled(!disabled, helpers::primary_button(button_label))
                 .clicked()
             {
                 self.start_inspection();
@@ -490,7 +497,7 @@ impl WinViewApp {
 
                 ui.horizontal_wrapped(|ui| {
                     if ui
-                        .add_enabled(!running, egui::Button::new("Export JSON"))
+                        .add_enabled(!running, helpers::primary_button("Export JSON"))
                         .clicked()
                     {
                         self.export_browser.start(Arc::clone(snapshot));

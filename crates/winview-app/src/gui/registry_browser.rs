@@ -414,13 +414,13 @@ impl RegistryBrowser {
                     .exact_size(320.0)
                     .resizable(false)
                     .show_separator_line(true)
-                    .frame(egui::Frame::new().fill(egui::Color32::TRANSPARENT))
+                    .frame(egui::Frame::new().fill(colors.sidebar))
                     .show(ui, |ui| {
                         self.show_child_keys(ui, &child_entries, at_roots);
                     });
 
                 egui::CentralPanel::default()
-                    .frame(egui::Frame::new().fill(egui::Color32::TRANSPARENT))
+                    .frame(egui::Frame::new().fill(colors.background))
                     .show(ui, |ui| {
                         self.show_values_and_details(ui, value_map, at_roots);
                     });

@@ -354,13 +354,13 @@ impl FolderBrowser {
                 .exact_size(list_width)
                 .resizable(false)
                 .show_separator_line(true)
-                .frame(egui::Frame::new().fill(egui::Color32::TRANSPARENT))
+                .frame(egui::Frame::new().fill(colors.sidebar))
                 .show(ui, |ui| {
                     self.show_folder_list(ui, &keys[range], folder_types);
                 });
 
             egui::CentralPanel::default()
-                .frame(egui::Frame::new().fill(egui::Color32::TRANSPARENT))
+                .frame(egui::Frame::new().fill(colors.background))
                 .show(ui, |ui| {
                     self.show_details(ui, snapshot);
                 });
@@ -414,7 +414,7 @@ impl FolderBrowser {
 
                 let selected = self.selected_guid.as_deref() == Some(guid.as_str());
                 let bg = if selected {
-                    colors.accent.gamma_multiply(0.12)
+                    colors.selection
                 } else if response.hovered() {
                     colors.accent.gamma_multiply(0.06)
                 } else {

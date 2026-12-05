@@ -201,7 +201,7 @@ impl CompareScreen {
 
                 ui.horizontal_wrapped(|ui| {
                     if ui
-                        .add_enabled(!loading && has_paths, egui::Button::new("Compare"))
+                        .add_enabled(!loading && has_paths, helpers::primary_button("Compare"))
                         .clicked()
                     {
                         self.start_comparison();
