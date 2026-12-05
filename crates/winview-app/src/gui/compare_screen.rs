@@ -74,6 +74,7 @@ pub struct CompareScreen {
     search: String,
     selected_entry: Option<usize>, // index into filtered entries
     page: usize,
+    demo_auto_select: bool,
 }
 
 impl Default for CompareScreen {
@@ -88,6 +89,7 @@ impl Default for CompareScreen {
             search: String::new(),
             selected_entry: None,
             page: 1,
+            demo_auto_select: false,
         }
     }
 }
@@ -390,112 +392,73 @@ impl CompareScreen {
 
         let counts = &report.counts;
 
-        // Summary cards
-        ui.horizontal_wrapped(|ui| {
-            ui.set_min_width(200.0);
+        helpers::surface(ui, |ui| {
+            // Compact statistics strip (no oversized cards).
+            ui.horizontal_wrapped(|ui| {
+                helpers::stat_wide(ui, &counts.added.to_string(), "Added", colors.success);
+                ui.add_space(space::SP4);
+                helpers::stat_wide(ui, &counts.removed.to_string(), "Removed", colors.error);
+                ui.add_space(space::SP4);
+                helpers::stat_wide(ui, &counts.modified.to_string(), "Modified", colors.warning);
+                ui.add_space(space::SP4);
+                helpers::stat_wide(
+                    ui,
+                    &counts.uncertain.to_string(),
+                    "Uncertain",
+                    colors.uncertain,
+                );
+                ui.add_space(space::SP4);
+                helpers::stat_wide(
+                    ui,
+                    &counts.unchanged.to_string(),
+                    "Unchanged",
+                    colors.text_muted,
+                );
+                ui.add_space(space::SP4);
+                helpers::stat_wide(ui, &counts.total().to_string(), "Total", colors.text);
+            });
 
-            helpers::summary_card(
-                ui,
-                "Added",
-                &counts.added.to_string(),
-                Some("values present only after"),
-            );
-            ui.add_space(8.0);
-            helpers::summary_card(
-                ui,
-                "Removed",
-                &counts.removed.to_string(),
-                Some("values present only before"),
-            );
-            ui.add_space(8.0);
-            helpers::summary_card(
-                ui,
-                "Modified",
-                &counts.modified.to_string(),
-                Some("values changed between snapshots"),
-            );
-            ui.add_space(8.0);
-            helpers::summary_card(
-                ui,
-                "Unchanged",
-                &counts.unchanged.to_string(),
-                Some("identical on both sides"),
-            );
-            ui.add_space(8.0);
-            helpers::summary_card(
-                ui,
-                "Uncertain",
-                &counts.uncertain.to_string(),
-                Some("incomplete or conflicting evidence"),
-            );
-            ui.add_space(8.0);
-            helpers::summary_card(
-                ui,
-                "Total",
-                &counts.total().to_string(),
-                Some("compared identities"),
-            );
-        });
+            ui.add_space(space::SP3);
+            ui.separator();
+            ui.add_space(space::SP3);
 
-        ui.add_space(12.0);
-
-        // Filters
-        helpers::section_heading(ui, "Filter by classification");
-
-        let mut filter_changed = false;
-        ui.horizontal_wrapped(|ui| {
-            for f in ClassificationFilter::all() {
-                let selected = self.filter == f;
-                let button = egui::Button::new(f.label());
-                let response = if selected {
-                    ui.add_enabled(false, button)
-                } else {
-                    ui.add(button)
-                };
-                if response.clicked() {
-                    self.filter = f;
-                    self.page = 1;
-                    filter_changed = true;
+            // Classification filter (segmented).
+            ui.horizontal_wrapped(|ui| {
+                for f in ClassificationFilter::all() {
+                    let selected = self.filter == f;
+                    if ui.selectable_label(selected, f.label()).clicked() {
+                        self.filter = f;
+                        self.page = 1;
+                    }
+                    ui.add_space(space::SP1);
                 }
-                ui.add_space(4.0);
-            }
+            });
+
+            ui.add_space(space::SP3);
+
+            // Search + show-unchanged.
+            ui.horizontal(|ui| {
+                ui.set_min_width(48.0);
+                ui.label(
+                    egui::RichText::new("Search")
+                        .size(text::SMALL)
+                        .color(colors.text_muted),
+                );
+                ui.add_space(space::SP2);
+                let search_response = ui.text_edit_singleline(&mut self.search);
+                if search_response.changed() {
+                    self.page = 1;
+                }
+                ui.add_space(space::SP4);
+                let mut show = self.show_unchanged;
+                if ui.checkbox(&mut show, "Show unchanged").changed() {
+                    self.show_unchanged = show;
+                    self.page = 1;
+                }
+            });
         });
 
-        ui.add_space(8.0);
-
-        // Show unchanged toggle
-        ui.horizontal(|ui| {
-            let mut show = self.show_unchanged;
-            let response = ui.checkbox(&mut show, "Show unchanged entries");
-            if response.changed() {
-                self.show_unchanged = show;
-                self.page = 1;
-            }
-            ui.add_space(16.0);
-            ui.label(
-                egui::RichText::new("Unchanged entries are hidden by default.")
-                    .size(11.0)
-                    .color(colors.text_secondary),
-            );
-        });
-
-        ui.add_space(8.0);
-
-        // Search
-        helpers::section_heading(ui, "Search");
-
-        ui.horizontal(|ui| {
-            ui.label("Registry path or value name:");
-            ui.add_space(8.0);
-            let search_response = ui.text_edit_singleline(&mut self.search);
-            if search_response.changed() {
-                self.page = 1;
-            }
-        });
-
-        if filter_changed || self.search.is_empty() && self.selected_entry.is_some() {
-            // Keep selection valid if possible
-        }
+        ui.add_space(space::SP4);
     }
 
     fn show_results_table(&mut self, ui: &mut egui::Ui, colors: &ThemeColors) {
@@ -543,7 +506,6 @@ impl CompareScreen {
 
         helpers::section_heading(ui, "Comparison results");
 
-        // Results count info
         ui.label(
             egui::RichText::new(format!(
                 "Showing {}-{} of {} matching entries (page {}/{})",
@@ -553,50 +515,58 @@ impl CompareScreen {
                 self.page,
                 total_pages
             ))
-            .size(12.0)
-            .color(ThemeColors::from_style(ui.style()).text_secondary),
+            .size(text::SMALL)
+            .color(colors.text_muted),
         );
 
-        ui.add_space(8.0);
+        ui.add_space(space::SP2);
 
         if page_entries.is_empty() {
-            ui.label(
-                egui::RichText::new("No matching entries.")
-                    .size(13.0)
-                    .color(colors.text_secondary),
+            helpers::empty_state(
+                ui,
+                "No matching entries",
+                "Adjust the classification filter or search to broaden the result set.",
+                None,
             );
             return;
         }
 
-        // Table header
+        if self.demo_auto_select && self.selected_entry.is_none() {
+            self.selected_entry = Some(start);
+            self.demo_auto_select = false;
+        }
+
         egui::Grid::new("comparison_results")
             .num_columns(6)
             .striped(true)
-            .min_col_width(80.0)
+            .min_col_width(72.0)
             .show(ui, |ui| {
-                ui.strong("Classification");
-                ui.strong("Hive");
-                ui.strong("Key path");
-                ui.strong("Value name");
-                ui.strong("Before");
-                ui.strong("After");
+                let head = |ui: &mut egui::Ui, label: &str| {
+                    ui.label(
+                        egui::RichText::new(label)
+                            .size(text::SMALL)
+                            .color(colors.text_muted)
+                            .strong(),
+                    );
+                };
+                head(ui, "Classification");
+                head(ui, "Hive");
+                head(ui, "Key path");
+                head(ui, "Value");
+                head(ui, "Before");
+                head(ui, "After");
                 ui.end_row();
 
                 for (idx, entry) in page_entries.iter().enumerate() {
                     let global_index = start + idx;
                     let is_selected = self.selected_entry == Some(global_index);
 
-                    let class_color = match entry.classification {
-                        winview_core::compare::Classification::Added => colors.success,
-                        winview_core::compare::Classification::Removed => colors.error,
-                        winview_core::compare::Classification::Modified => colors.warning,
-                        winview_core::compare::Classification::Unchanged => colors.success,
-                        winview_core::compare::Classification::Uncertain => colors.warning,
-                    };
+                    let (label, class_color) = classification_label(entry.classification, colors);
 
                     let row_response = ui.selectable_label(
                         is_selected,
-                        egui::RichText::new(format!("{:?}", entry.classification))
+                        egui::RichText::new(label)
+                            .size(text::SMALL)
                             .color(class_color)
                             .strong(),
                     );
@@ -609,11 +579,13 @@ impl CompareScreen {
                             winview_core::RootKey::Hkcu => "HKCU",
                             winview_core::RootKey::Hklm => "HKLM",
                         })
-                        .size(12.0),
+                        .size(text::SMALL)
+                        .color(colors.text_secondary),
                     );
                     ui.label(
-                        egui::RichText::new(&entry.key_path)
-                            .size(12.0)
+                        egui::RichText::new(truncate(&entry.key_path, 64))
+                            .size(text::SMALL)
+                            .family(egui::FontFamily::Monospace)
                             .color(colors.text_secondary),
                     );
                     ui.label(
@@ -622,23 +594,19 @@ impl CompareScreen {
                         } else {
                             entry.value_name.clone()
                         })
-                        .size(12.0),
+                        .size(text::SMALL),
                     );
-
-                    // Before preview
-                    let before_preview = value_preview(&entry.before);
                     ui.label(
-                        egui::RichText::new(before_preview)
-                            .size(11.0)
-                            .color(colors.text_secondary),
+                        egui::RichText::new(truncate(&value_preview(&entry.before), 32))
+                            .size(text::SMALL)
+                            .family(egui::FontFamily::Monospace)
+                            .color(colors.text_muted),
                     );
-
-                    // After preview
-                    let after_preview = value_preview(&entry.after);
                     ui.label(
-                        egui::RichText::new(after_preview)
-                            .size(11.0)
-                            .color(colors.text_secondary),
+                        egui::RichText::new(truncate(&value_preview(&entry.after), 32))
+                            .size(text::SMALL)
+                            .family(egui::FontFamily::Monospace)
+                            .color(colors.text_muted),
                     );
 
                     ui.end_row();
@@ -688,75 +656,77 @@ impl CompareScreen {
         let available_width = ui.available_width();
         let is_wide = available_width >= 900.0;
 
-        egui::Frame::new()
-            .fill(colors.panel_background)
-            .stroke(egui::Stroke::new(1.0, colors.border))
-            .corner_radius(egui::CornerRadius::same(6))
-            .inner_margin(egui::Margin::symmetric(16, 12))
-            .show(ui, |ui| {
-                helpers::section_heading(ui, "Value detail");
+        helpers::surface(ui, |ui| {
+            helpers::section_heading(ui, "Value detail");
 
-                ui.horizontal(|ui| {
-                    ui.strong("Entry:");
-                    ui.add_space(8.0);
-                    ui.label(
-                        egui::RichText::new(format!(
-                            "{}\\{} (value: {:?})",
-                            entry.key_path,
-                            match entry.root {
-                                winview_core::RootKey::Hkcu => "HKCU",
-                                winview_core::RootKey::Hklm => "HKLM",
-                            },
-                            if entry.value_name.is_empty() {
-                                "(Default)"
-                            } else {
-                                &entry.value_name
-                            }
-                        ))
-                        .size(13.0)
-                        .color(colors.text),
-                    );
-                });
-
-                ui.add_space(8.0);
-
-                if is_wide {
-                    // Side-by-side before/after
-                    ui.columns(2, |columns| {
-                        columns[0].vertical(|ui| {
-                            self.show_side_detail(ui, "Before", &entry.before, colors);
-                        });
-                        columns[1].vertical(|ui| {
-                            self.show_side_detail(ui, "After", &entry.after, colors);
-                        });
-                    });
-                } else {
-                    self.show_side_detail(ui, "Before", &entry.before, colors);
-                    ui.add_space(8.0);
-                    self.show_side_detail(ui, "After", &entry.after, colors);
-                }
-
-                if let Some(reason) = &entry.reason {
-                    ui.add_space(8.0);
-                    ui.separator();
-                    ui.add_space(8.0);
-                    ui.label(
-                        egui::RichText::new(format!("Reason: {reason}"))
-                            .size(12.0)
-                            .color(colors.warning)
-                            .italics(),
-                    );
-                }
-
-                ui.add_space(8.0);
+            let class_label = classification_label(entry.classification, colors).0;
+            ui.horizontal_wrapped(|ui| {
+                helpers::status_badge(ui, class_label, classification_status(entry.classification));
+                ui.add_space(space::SP3);
                 ui.label(
-                    egui::RichText::new(
-                        "Previews are bounded and are not a complete raw payload dump.",
-                    )
-                    .size(10.0)
+                    egui::RichText::new(format!(
+                        "{}\\{}",
+                        entry.key_path,
+                        match entry.root {
+                            winview_core::RootKey::Hkcu => "HKCU",
+                            winview_core::RootKey::Hklm => "HKLM",
+                        }
+                    ))
+                    .size(text::SMALL + 1.0)
+                    .family(egui::FontFamily::Monospace)
+                    .color(colors.text),
+                );
+                ui.add_space(space::SP2);
+                ui.label(
+                    egui::RichText::new(if entry.value_name.is_empty() {
+                        "(Default value)".to_string()
+                    } else {
+                        entry.value_name.clone()
+                    })
+                    .size(text::SMALL)
                     .color(colors.text_secondary),
                 );
             });
+
+            ui.add_space(space::SP3);
+
+            if is_wide {
+                // Side-by-side before/after
+                ui.columns(2, |columns| {
+                    columns[0].vertical(|ui| {
+                        self.show_side_detail(ui, "Before", &entry.before, colors);
+                    });
+                    columns[1].vertical(|ui| {
+                        self.show_side_detail(ui, "After", &entry.after, colors);
+                    });
+                });
+            } else {
+                self.show_side_detail(ui, "Before", &entry.before, colors);
+                ui.add_space(space::SP2);
+                self.show_side_detail(ui, "After", &entry.after, colors);
+            }
+
+            if let Some(reason) = &entry.reason {
+                ui.add_space(space::SP2);
+                ui.separator();
+                ui.add_space(space::SP2);
+                ui.label(
+                    egui::RichText::new(format!("Reason: {reason}"))
+                        .size(text::SMALL)
+                        .color(colors.warning)
+                        .italics(),
+                );
+            }
+
+            ui.add_space(space::SP2);
+            ui.label(
+                egui::RichText::new(
+                    "Previews are bounded and are not a complete raw payload dump.",
+                )
+                .size(text::MICRO)
+                .color(colors.text_muted),
+            );
+        });
     }
 
     fn show_side_detail(
@@ -902,6 +872,7 @@ impl CompareScreen {
     pub fn seed_demo(&mut self, before: String, after: String) {
         self.before_path = before;
         self.after_path = after;
+        self.demo_auto_select = true;
         self.start_comparison();
     }
 
@@ -1006,6 +977,40 @@ fn decoded_preview(value: &RegistryValue) -> String {
             }
         }
     }
+}
+
+fn classification_label(
+    classification: winview_core::compare::Classification,
+    colors: &ThemeColors,
+) -> (&'static str, egui::Color32) {
+    use winview_core::compare::Classification;
+    match classification {
+        Classification::Added => ("Added", colors.success),
+        Classification::Removed => ("Removed", colors.error),
+        Classification::Modified => ("Modified", colors.warning),
+        Classification::Unchanged => ("Unchanged", colors.text_muted),
+        Classification::Uncertain => ("Uncertain", colors.uncertain),
+    }
+}
+
+fn classification_status(classification: winview_core::compare::Classification) -> StatusKind {
+    use winview_core::compare::Classification;
+    match classification {
+        Classification::Added => StatusKind::Success,
+        Classification::Removed => StatusKind::Error,
+        Classification::Modified => StatusKind::Warning,
+        Classification::Unchanged => StatusKind::Neutral,
+        Classification::Uncertain => StatusKind::Warning,
+    }
+}
+
+fn truncate(text: &str, max_chars: usize) -> String {
+    if text.chars().count() <= max_chars {
+        return text.to_string();
+    }
+    let mut out: String = text.chars().take(max_chars.saturating_sub(1)).collect();
+    out.push('\u{2026}');
+    out
 }
 
 fn value_preview(side: &GuiSideValue) -> String {
