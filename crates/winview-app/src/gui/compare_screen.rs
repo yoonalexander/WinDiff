@@ -11,7 +11,7 @@ use std::time::Duration;
 use eframe::egui;
 
 use super::comparison::{ComparisonJobKind, ComparisonJobState, GuiComparisonEntry, GuiSideValue};
-use super::style::{helpers, ThemeColors};
+use super::style::{helpers, space, text, StatusKind, ThemeColors};
 use winview_core::model::{RawRegistryValue, ReadError, RegistryValue};
 
 /// Entries per page for the paginated results table.
@@ -129,26 +129,37 @@ impl CompareScreen {
         let colors = ThemeColors::from_style(ui.style());
         let repaint = self.update(ui);
 
+        // Page header
+        helpers::page_header(
+            ui,
+            "Compare snapshots",
+            "See exactly what changed between two registry snapshots.",
+        );
+
+        // Workflow progress
+        self.show_workflow(ui, &colors);
+        ui.add_space(space::SP4);
+
         // Top: snapshot selectors and comparison controls
         self.show_selector_bar(ui, &colors);
 
-        ui.add_space(8.0);
+        ui.add_space(space::SP4);
         ui.separator();
-        ui.add_space(8.0);
+        ui.add_space(space::SP4);
 
         // Middle: summary counts + filters + search
         self.show_summary_and_filters(ui, &colors);
 
-        ui.add_space(8.0);
+        ui.add_space(space::SP4);
         ui.separator();
-        ui.add_space(8.0);
+        ui.add_space(space::SP4);
 
         // Results table
         self.show_results_table(ui, &colors);
 
-        ui.add_space(8.0);
+        ui.add_space(space::SP4);
         ui.separator();
-        ui.add_space(8.0);
+        ui.add_space(space::SP2);
 
         // Status bar
         self.show_status_bar(ui, &colors);
@@ -158,125 +169,217 @@ impl CompareScreen {
         }
     }
 
-    fn show_selector_bar(&mut self, ui: &mut egui::Ui, colors: &ThemeColors) {
-        egui::Frame::new()
-            .fill(colors.panel_background)
-            .stroke(egui::Stroke::new(1.0, colors.border))
-            .corner_radius(egui::CornerRadius::same(6))
-            .inner_margin(egui::Margin::symmetric(16, 12))
-            .show(ui, |ui| {
-                helpers::section_heading(ui, "Snapshot Comparison");
+    /// The six-step comparison workflow with the current step highlighted.
+    fn show_workflow(&mut self, ui: &mut egui::Ui, colors: &ThemeColors) {
+        const STEPS: [&str; 6] = [
+            "Choose scope",
+            "Before snapshot",
+            "Make a change",
+            "After snapshot",
+            "Compare",
+            "Inspect & export",
+        ];
 
-                ui.add_space(4.0);
+        let current = self.current_step();
 
-                // Before snapshot
-                ui.horizontal(|ui| {
-                    ui.set_min_width(100.0);
-                    ui.label("Before snapshot:");
-                    ui.add_space(8.0);
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.before_path)
-                            .hint_text("C:\\path\\to\\before.json"),
-                    );
-                });
+        ui.horizontal_wrapped(|ui| {
+            for (i, label) in STEPS.iter().enumerate() {
+                let done = i < current;
+                let active = i == current;
 
-                ui.add_space(8.0);
+                let (circle_bg, circle_fg) = if active {
+                    (colors.accent, egui::Color32::WHITE)
+                } else if done {
+                    (colors.selection, colors.accent)
+                } else {
+                    (colors.canvas, colors.text_muted)
+                };
 
-                // After snapshot
-                ui.horizontal(|ui| {
-                    ui.set_min_width(100.0);
-                    ui.label("After snapshot:");
-                    ui.add_space(8.0);
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.after_path)
-                            .hint_text("C:\\path\\to\\after.json"),
-                    );
-                });
+                // Step number circle
+                let (rect, _) =
+                    ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::hover());
+                ui.painter().circle_filled(rect.center(), 10.0, circle_bg);
+                let marker = if done {
+                    "✓".to_string()
+                } else {
+                    (i + 1).to_string()
+                };
+                ui.painter().text(
+                    rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    marker,
+                    egui::FontId::new(12.0, egui::FontFamily::Proportional),
+                    circle_fg,
+                );
 
-                ui.add_space(12.0);
-
-                // Action buttons
-                let loading = self.job.is_loading();
-                let has_paths = !self.before_path.is_empty() && !self.after_path.is_empty();
-
-                ui.horizontal_wrapped(|ui| {
-                    if ui
-                        .add_enabled(!loading && has_paths, helpers::primary_button("Compare"))
-                        .clicked()
-                    {
-                        self.start_comparison();
-                    }
-
-                    ui.add_space(8.0);
-
-                    if ui
-                        .add_enabled(loading, egui::Button::new("Cancel"))
-                        .clicked()
-                    {
-                        self.job.cancel();
-                    }
-
-                    ui.add_space(8.0);
-
-                    if ui
-                        .add_enabled(!loading, egui::Button::new("Clear both"))
-                        .clicked()
-                    {
-                        self.before_path.clear();
-                        self.after_path.clear();
-                        self.job.reset();
-                        self.generation += 1;
-                        self.selected_entry = None;
-                        self.page = 1;
-                        self.search.clear();
-                    }
-
-                    ui.add_space(8.0);
-
-                    if ui
-                        .add_enabled(
-                            !loading
-                                && matches!(
-                                    self.job.kind(),
-                                    ComparisonJobKind::Finished | ComparisonJobKind::Error
-                                ),
-                            egui::Button::new("Replace snapshots"),
-                        )
-                        .clicked()
-                    {
-                        self.job.reset();
-                        self.generation += 1;
-                        self.selected_entry = None;
-                        self.page = 1;
-                        self.search.clear();
-                    }
-                });
-
-                // Show selected filenames
-                if !self.before_path.is_empty() || !self.after_path.is_empty() {
-                    ui.add_space(8.0);
-                    ui.separator();
-                    ui.add_space(8.0);
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label("Selected:");
-                        ui.add_space(8.0);
-                        if !self.before_path.is_empty() {
-                            ui.label(
-                                egui::RichText::new(format!("Before: {}", self.before_path))
-                                    .size(12.0)
-                                    .color(colors.text_secondary),
-                            );
-                        }
-                        if !self.after_path.is_empty() {
-                            ui.label(
-                                egui::RichText::new(format!("After: {}", self.after_path))
-                                    .size(12.0)
-                                    .color(colors.text_secondary),
-                            );
-                        }
-                    });
+                ui.add_space(space::SP1);
+                let mut step_text =
+                    egui::RichText::new(*label)
+                        .size(text::SMALL)
+                        .color(if active {
+                            colors.text
+                        } else {
+                            colors.text_muted
+                        });
+                if active {
+                    step_text = step_text.strong();
                 }
+                ui.label(step_text);
+
+                if i < STEPS.len() - 1 {
+                    ui.add_space(space::SP2);
+                    ui.label(
+                        egui::RichText::new("›")
+                            .size(text::SMALL)
+                            .color(colors.text_muted),
+                    );
+                    ui.add_space(space::SP2);
+                }
+            }
+        });
+    }
+
+    /// Determine the current workflow step index (0-based).
+    fn current_step(&self) -> usize {
+        let has_before = !self.before_path.trim().is_empty();
+        let has_after = !self.after_path.trim().is_empty();
+        match self.job.kind() {
+            ComparisonJobKind::Finished => 5,
+            ComparisonJobKind::Loading => 4,
+            _ => {
+                if has_before && has_after {
+                    4
+                } else if has_before {
+                    3
+                } else {
+                    0
+                }
+            }
+        }
+    }
+
+    fn show_selector_bar(&mut self, ui: &mut egui::Ui, colors: &ThemeColors) {
+        let loading = self.job.is_loading();
+        let has_paths = !self.before_path.trim().is_empty() && !self.after_path.trim().is_empty();
+        let is_wide = ui.available_width() >= 720.0;
+
+        let job_kind = self.job.kind();
+        let loaded = job_kind == ComparisonJobKind::Finished;
+
+        if is_wide {
+            ui.columns(2, |cols| {
+                cols[0].vertical(|ui| {
+                    draw_slot(
+                        ui,
+                        colors,
+                        loading,
+                        "Before snapshot",
+                        "C:\\path\\to\\before.json",
+                        &mut self.before_path,
+                        loaded,
+                    );
+                });
+                cols[1].vertical(|ui| {
+                    draw_slot(
+                        ui,
+                        colors,
+                        loading,
+                        "After snapshot",
+                        "C:\\path\\to\\after.json",
+                        &mut self.after_path,
+                        loaded,
+                    );
+                });
             });
+        } else {
+            draw_slot(
+                ui,
+                colors,
+                loading,
+                "Before snapshot",
+                "C:\\path\\to\\before.json",
+                &mut self.before_path,
+                loaded,
+            );
+            ui.add_space(space::SP3);
+            draw_slot(
+                ui,
+                colors,
+                loading,
+                "After snapshot",
+                "C:\\path\\to\\after.json",
+                &mut self.after_path,
+                loaded,
+            );
+        }
+
+        ui.add_space(space::SP4);
+
+        // Action buttons
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(!loading && has_paths, helpers::primary_button("Compare"))
+                .clicked()
+            {
+                self.start_comparison();
+            }
+
+            ui.add_space(space::SP2);
+
+            if ui
+                .add_enabled(loading, helpers::secondary_button("Cancel"))
+                .clicked()
+            {
+                self.job.cancel();
+            }
+
+            ui.add_space(space::SP2);
+
+            if ui
+                .add_enabled(!loading, helpers::ghost_button("Clear both"))
+                .clicked()
+            {
+                self.before_path.clear();
+                self.after_path.clear();
+                self.job.reset();
+                self.generation += 1;
+                self.selected_entry = None;
+                self.page = 1;
+                self.search.clear();
+            }
+
+            ui.add_space(space::SP2);
+
+            if ui
+                .add_enabled(
+                    !loading
+                        && matches!(
+                            self.job.kind(),
+                            ComparisonJobKind::Finished | ComparisonJobKind::Error
+                        ),
+                    helpers::ghost_button("Replace snapshots"),
+                )
+                .clicked()
+            {
+                self.job.reset();
+                self.generation += 1;
+                self.selected_entry = None;
+                self.page = 1;
+                self.search.clear();
+            }
+        });
+
+        if !has_paths {
+            ui.add_space(space::SP2);
+            ui.label(
+                egui::RichText::new(
+                    "Choose two snapshot files to enable Compare. \
+                     Existing files are never modified.",
+                )
+                .size(text::SMALL)
+                .color(colors.text_muted),
+            );
+        }
     }
 
     fn show_summary_and_filters(&mut self, ui: &mut egui::Ui, colors: &ThemeColors) {
@@ -794,11 +897,15 @@ impl CompareScreen {
         }
     }
 
-    fn start_comparison(&mut self) {
-        if self.job.is_loading() {
-            return;
-        }
+    /// Seed the screen with two snapshot paths and start a comparison. Used only
+    /// by the env-gated demo/visual-QA mode; production never calls this.
+    pub fn seed_demo(&mut self, before: String, after: String) {
+        self.before_path = before;
+        self.after_path = after;
+        self.start_comparison();
+    }
 
+    fn start_comparison(&mut self) {
         let before = PathBuf::from(self.before_path.clone());
         let after = PathBuf::from(self.after_path.clone());
 
@@ -810,6 +917,38 @@ impl CompareScreen {
 
         self.job.start(gen, before, after);
     }
+}
+
+fn draw_slot(
+    ui: &mut egui::Ui,
+    colors: &ThemeColors,
+    loading: bool,
+    label: &str,
+    hint: &str,
+    path: &mut String,
+    loaded: bool,
+) {
+    helpers::surface(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new(label)
+                    .size(text::SECTION)
+                    .strong()
+                    .color(colors.text),
+            );
+            if loaded {
+                ui.add_space(space::SP2);
+                helpers::status_badge(ui, "Loaded", StatusKind::Success);
+            }
+        });
+        ui.add_space(space::SP2);
+        ui.add_enabled(
+            !loading,
+            egui::TextEdit::singleline(path)
+                .desired_width(f32::INFINITY)
+                .hint_text(hint),
+        );
+    });
 }
 
 fn hex_preview(bytes: &[u8]) -> String {

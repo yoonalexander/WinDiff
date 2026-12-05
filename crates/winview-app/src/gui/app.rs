@@ -19,7 +19,9 @@ use super::export::ExportBrowser;
 use super::folder_types::FolderBrowser;
 use super::overview::show_overview;
 use super::registry_browser::RegistryBrowser;
-use super::style::{helpers, StatusKind, ThemeColors, SIDEBAR_WIDTH, WIDE_WINDOW_THRESHOLD};
+use super::style::{
+    helpers, space, text, StatusKind, ThemeColors, SIDEBAR_WIDTH, WIDE_WINDOW_THRESHOLD,
+};
 
 #[derive(Default, PartialEq, Eq, Copy, Clone)]
 enum InspectorPage {
@@ -45,6 +47,7 @@ pub struct WinViewApp {
     capture_screen: CaptureScreen,
     show_export_panel: bool,
     style_configured: bool,
+    demo_seeded: bool,
 }
 
 impl eframe::App for WinViewApp {
@@ -56,6 +59,7 @@ impl eframe::App for WinViewApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         if !self.style_configured {
+            super::style::install_fonts(ui.ctx());
             super::style::configure_style(ui.ctx());
             self.style_configured = true;
         }
@@ -63,6 +67,20 @@ impl eframe::App for WinViewApp {
         self.inspection.poll();
         self.export_browser.poll();
         self.capture_screen.poll();
+
+        // Env-gated demo seed for visual QA with synthetic fixtures. Never active
+        // in normal use (requires WINDIFF_DEMO_BEFORE/AFTER to be set).
+        if !self.demo_seeded {
+            self.demo_seeded = true;
+            if let (Ok(before), Ok(after)) = (
+                std::env::var("WINDIFF_DEMO_BEFORE"),
+                std::env::var("WINDIFF_DEMO_AFTER"),
+            ) {
+                self.page = InspectorPage::Comparison;
+                self.compare_screen.seed_demo(before, after);
+            }
+        }
+
         if self.page == InspectorPage::Comparison && self.compare_screen.update(ui) {
             ui.ctx().request_repaint_after(Duration::from_millis(50));
         }
@@ -84,7 +102,9 @@ impl eframe::App for WinViewApp {
         }
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(colors.background))
+            .frame(egui::Frame::new().fill(colors.background).inner_margin(
+                egui::Margin::symmetric(super::style::space::M6, super::style::space::M6),
+            ))
             .show(ui, |ui| {
                 self.show_main_content(ui, is_wide);
             });
@@ -103,41 +123,65 @@ impl WinViewApp {
         let colors = ThemeColors::from_style(&ui.style());
 
         ui.vertical(|ui| {
-            ui.add_space(16.0);
+            ui.add_space(space::SP6);
 
             // Application title
             ui.label(
                 egui::RichText::new("WinDiff")
-                    .size(22.0)
+                    .size(text::SUBTITLE)
                     .strong()
                     .color(colors.text),
             );
 
-            ui.add_space(4.0);
+            ui.add_space(space::SP1);
 
             // Read-only mode indicator
             helpers::status_badge(ui, "Read-only mode", StatusKind::Info);
 
-            ui.add_space(16.0);
-            ui.separator();
-            ui.add_space(8.0);
+            ui.add_space(space::SP6);
 
-            // Navigation items
-            let nav_items = [
-                (InspectorPage::Overview, "Overview"),
-                (InspectorPage::FolderTypes, "Folder types"),
-                (InspectorPage::Advanced, "Advanced settings"),
-                (InspectorPage::RegistryDomains, "Registry browser"),
+            // Primary workflow
+            ui.label(
+                egui::RichText::new("Workflow")
+                    .size(text::SMALL)
+                    .color(colors.text_muted),
+            );
+            ui.add_space(space::SP1);
+
+            let primary = [
                 (InspectorPage::Comparison, "Compare snapshots"),
                 (InspectorPage::Capture, "Capture snapshots"),
             ];
-
-            for (page, label) in nav_items {
+            for (page, label) in primary {
                 let selected = self.page == page;
                 if helpers::nav_item(ui, selected, label).clicked() {
                     self.page = page;
                 }
-                ui.add_space(4.0);
+                ui.add_space(space::SP1);
+            }
+
+            ui.add_space(space::SP4);
+
+            // Secondary tools
+            ui.label(
+                egui::RichText::new("Tools")
+                    .size(text::SMALL)
+                    .color(colors.text_muted),
+            );
+            ui.add_space(space::SP1);
+
+            let secondary = [
+                (InspectorPage::Overview, "Overview"),
+                (InspectorPage::RegistryDomains, "Registry browser"),
+                (InspectorPage::FolderTypes, "Folder types"),
+                (InspectorPage::Advanced, "Advanced settings"),
+            ];
+            for (page, label) in secondary {
+                let selected = self.page == page;
+                if helpers::nav_item(ui, selected, label).clicked() {
+                    self.page = page;
+                }
+                ui.add_space(space::SP1);
             }
         });
     }
@@ -191,27 +235,27 @@ impl WinViewApp {
         let colors = ThemeColors::from_style(&ui.style());
 
         ui.horizontal_wrapped(|ui| {
-            ui.add_space(8.0);
+            ui.add_space(space::SP2);
             ui.label(
                 egui::RichText::new("WinDiff")
-                    .size(18.0)
+                    .size(text::SUBTITLE)
                     .strong()
                     .color(colors.text),
             );
-            ui.add_space(8.0);
+            ui.add_space(space::SP2);
             helpers::status_badge(ui, "Read-only", StatusKind::Info);
         });
 
-        ui.add_space(8.0);
+        ui.add_space(space::SP2);
 
         ui.horizontal_wrapped(|ui| {
             let nav_items = [
-                (InspectorPage::Overview, "Overview"),
-                (InspectorPage::FolderTypes, "Folder types"),
-                (InspectorPage::Advanced, "Advanced"),
-                (InspectorPage::RegistryDomains, "Registry"),
                 (InspectorPage::Comparison, "Compare"),
                 (InspectorPage::Capture, "Capture"),
+                (InspectorPage::Overview, "Overview"),
+                (InspectorPage::RegistryDomains, "Registry"),
+                (InspectorPage::FolderTypes, "Folders"),
+                (InspectorPage::Advanced, "Advanced"),
             ];
 
             for (page, label) in nav_items {
@@ -219,13 +263,13 @@ impl WinViewApp {
                 if helpers::nav_item_small(ui, selected, label).clicked() {
                     self.page = page;
                 }
-                ui.add_space(4.0);
+                ui.add_space(space::SP1);
             }
         });
 
-        ui.add_space(8.0);
+        ui.add_space(space::SP2);
         ui.separator();
-        ui.add_space(8.0);
+        ui.add_space(space::SP2);
     }
 
     fn show_idle_state(&mut self, ui: &mut egui::Ui) {
