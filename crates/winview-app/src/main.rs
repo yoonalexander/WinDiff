@@ -40,6 +40,11 @@ enum Commands {
         #[arg(long, default_value = "text")]
         format: String,
     },
+    /// Capture the read-only Explorer preset snapshot to a WinDiff snapshot file
+    Capture {
+        /// Output file path for the captured snapshot (never overwritten)
+        output: PathBuf,
+    },
     /// Launch the read-only desktop inspector
     #[cfg(feature = "gui")]
     Gui,
@@ -70,6 +75,8 @@ fn main() -> Result<ExitCode> {
             after,
             format,
         } => cli::compare::run_compare(&before, &after, &format),
+
+        Commands::Capture { output } => cli::capture::run_capture(&output),
 
         #[cfg(feature = "gui")]
         Commands::Gui => {

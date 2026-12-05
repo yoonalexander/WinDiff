@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use winview_core::compare::{compare, Classification, ComparisonReport, SideValue};
-use winview_core::import::{import_snapshot, DEFAULT_IMPORT_LIMITS};
+use winview_core::import::{import_winview_snapshot, DEFAULT_IMPORT_LIMITS};
 use winview_core::model::RawRegistryValue;
 
 /// Maximum number of raw bytes shown in a text preview before truncation.
@@ -25,10 +25,12 @@ pub fn run_compare(before: &Path, after: &Path, format: &str) -> Result<ExitCode
     let before_bytes = read_bounded(before, DEFAULT_IMPORT_LIMITS.max_bytes)?;
     let after_bytes = read_bounded(after, DEFAULT_IMPORT_LIMITS.max_bytes)?;
 
-    let before_snapshot = import_snapshot(&before_bytes)
-        .with_context(|| format!("failed to import before snapshot {}", before.display()))?;
-    let after_snapshot = import_snapshot(&after_bytes)
-        .with_context(|| format!("failed to import after snapshot {}", after.display()))?;
+    let before_snapshot = import_winview_snapshot(&before_bytes)
+        .with_context(|| format!("failed to import before snapshot {}", before.display()))?
+        .snapshot;
+    let after_snapshot = import_winview_snapshot(&after_bytes)
+        .with_context(|| format!("failed to import after snapshot {}", after.display()))?
+        .snapshot;
 
     let report = compare(&before_snapshot, &after_snapshot);
 

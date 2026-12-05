@@ -5,6 +5,7 @@
 // unsupported, oversized, or structurally excessive input instead of
 // truncating it. It never invents coverage or registry-view metadata.
 
+use crate::envelope::WinDiffSnapshot;
 use crate::model::{FolderTypesSnapshot, InspectionSnapshot, KeySnapshot};
 use serde::de::{self, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
 use std::collections::HashSet;
@@ -80,6 +81,60 @@ pub fn import_snapshot_with_limits(
 
     let snapshot: InspectionSnapshot = serde_json::from_slice(bytes)?;
 
+    validate_snapshot_structure(&snapshot, limits)?;
+
+    Ok(snapshot)
+}
+
+/// Import a WinDiff snapshot envelope, falling back to legacy raw import.
+///
+/// The input is first treated as a versioned `WinDiffSnapshot` envelope. If it
+/// does not deserialize as an envelope (for example a legacy raw
+/// `InspectionSnapshot` JSON document, or an envelope missing required fields),
+/// the importer falls back to [`import_snapshot`] so existing snapshots keep
+/// working unchanged. The same byte, depth and value limits apply to the wrapped
+/// snapshot in either case.
+pub fn import_winview_snapshot(bytes: &[u8]) -> Result<WinDiffSnapshot, SnapshotImportError> {
+    import_winview_snapshot_with_limits(bytes, DEFAULT_IMPORT_LIMITS)
+}
+
+/// Import a WinDiff snapshot envelope with explicit resource limits.
+pub fn import_winview_snapshot_with_limits(
+    bytes: &[u8],
+    limits: ImportLimits,
+) -> Result<WinDiffSnapshot, SnapshotImportError> {
+    let found = bytes.len() as u64;
+    if found > limits.max_bytes {
+        return Err(SnapshotImportError::TooLarge {
+            limit: limits.max_bytes,
+            found,
+        });
+    }
+
+    // Reject duplicate JSON object keys before any deserialization, matching the
+    // legacy importer's protection against silently dropping observations.
+    reject_duplicate_keys(bytes)?;
+
+    match serde_json::from_slice::<WinDiffSnapshot>(bytes) {
+        Ok(envelope) => {
+            validate_snapshot_structure(&envelope.snapshot, limits)?;
+            Ok(envelope)
+        }
+        Err(_) => {
+            // Not an envelope (or an envelope missing required fields): fall back
+            // to the legacy raw `InspectionSnapshot` representation.
+            let snapshot: InspectionSnapshot = serde_json::from_slice(bytes)?;
+            validate_snapshot_structure(&snapshot, limits)?;
+            Ok(WinDiffSnapshot::from_legacy(snapshot))
+        }
+    }
+}
+
+/// Enforce the structural resource limits on a deserialized snapshot.
+fn validate_snapshot_structure(
+    snapshot: &InspectionSnapshot,
+    limits: ImportLimits,
+) -> Result<(), SnapshotImportError> {
     let mut counter = Counter {
         values: 0,
         limit_values: limits.max_values,
@@ -99,9 +154,7 @@ pub fn import_snapshot_with_limits(
     for key in snapshot.policies.values() {
         counter.count_key(key, 0, limits.max_depth)?;
     }
-    counter.finish()?;
-
-    Ok(snapshot)
+    counter.finish()
 }
 
 struct Counter {
@@ -276,7 +329,7 @@ mod tests {
     };
     use crate::registry::keys::RootKey;
 
-    fn valid_snapshot_json() -> Vec<u8> {
+    fn valid_snapshot() -> InspectionSnapshot {
         let mut snapshot = InspectionSnapshot::default();
         snapshot.advanced.values.insert(
             "Value".to_string(),
@@ -291,7 +344,11 @@ mod tests {
                 source: ObservationSource::HkcuAdvanced,
             }),
         );
-        serde_json::to_vec(&snapshot).unwrap()
+        snapshot
+    }
+
+    fn valid_snapshot_json() -> Vec<u8> {
+        serde_json::to_vec(&valid_snapshot()).unwrap()
     }
 
     #[test]
@@ -443,5 +500,75 @@ mod tests {
         let extended = text.replace("\"errors\":[]", "\"errors\":[],\"futureField\":123");
         let snapshot = import_snapshot(extended.as_bytes()).expect("unknown fields ignored");
         assert!(snapshot.advanced.values.contains_key("Value"));
+    }
+
+    #[test]
+    fn imports_winview_envelope_round_trip() {
+        use crate::envelope::{WinDiffSnapshot, EXPLORER_PRESET_SCOPE};
+
+        let envelope = WinDiffSnapshot::new(valid_snapshot(), EXPLORER_PRESET_SCOPE);
+        let bytes = serde_json::to_vec(&envelope).unwrap();
+
+        let parsed = import_winview_snapshot(&bytes).expect("valid envelope");
+        assert_eq!(parsed.schema_version, envelope.schema_version);
+        assert_eq!(parsed.scope, EXPLORER_PRESET_SCOPE);
+        assert_eq!(parsed.captured_at, envelope.captured_at);
+        assert!(parsed.snapshot.advanced.values.contains_key("Value"));
+    }
+
+    #[test]
+    fn winview_import_falls_back_to_legacy_raw_snapshot() {
+        // A raw legacy `InspectionSnapshot` (no envelope) still imports.
+        let bytes = valid_snapshot_json();
+        let parsed = import_winview_snapshot(&bytes).expect("legacy raw snapshot");
+        assert!(parsed.snapshot.advanced.values.contains_key("Value"));
+        assert_eq!(parsed.scope, crate::envelope::LEGACY_IMPORT_SCOPE);
+    }
+
+    #[test]
+    fn winview_import_envelope_missing_fields_falls_back_to_legacy() {
+        // A document that looks envelope-ish but is missing required envelope
+        // fields must fall back to legacy import rather than erroring outright.
+        // Here a valid legacy snapshot carries an extra `schema_version` field
+        // (unknown to `InspectionSnapshot`, ignored) but no `snapshot` field, so
+        // envelope deserialization fails and the legacy path succeeds.
+        let text = String::from_utf8(valid_snapshot_json()).unwrap();
+        let extended = text.replacen('{', "{\"schema_version\":1,", 1);
+        let parsed = import_winview_snapshot(extended.as_bytes())
+            .expect("missing envelope fields falls back to legacy import");
+        assert!(parsed.snapshot.advanced.values.contains_key("Value"));
+    }
+
+    #[test]
+    fn winview_import_rejects_oversized_envelope_input() {
+        use crate::envelope::{WinDiffSnapshot, EXPLORER_PRESET_SCOPE};
+
+        let envelope = WinDiffSnapshot::new(valid_snapshot(), EXPLORER_PRESET_SCOPE);
+        let bytes = serde_json::to_vec(&envelope).unwrap();
+        let limits = ImportLimits {
+            max_bytes: 4,
+            max_depth: 64,
+            max_values: 2_000_000,
+        };
+        let error = import_winview_snapshot_with_limits(&bytes, limits).unwrap_err();
+        assert!(matches!(error, SnapshotImportError::TooLarge { .. }));
+    }
+
+    #[test]
+    fn winview_import_rejects_malformed_json() {
+        let error = import_winview_snapshot(b"{ not json ").unwrap_err();
+        assert!(matches!(error, SnapshotImportError::Json(_)));
+    }
+
+    #[test]
+    fn winview_import_rejects_duplicate_keys_in_envelope() {
+        use crate::envelope::{WinDiffSnapshot, EXPLORER_PRESET_SCOPE};
+
+        let envelope = WinDiffSnapshot::new(valid_snapshot(), EXPLORER_PRESET_SCOPE);
+        let text = String::from_utf8(serde_json::to_vec(&envelope).unwrap()).unwrap();
+        let corrupted = text.replacen('{', "{\"duplicate\":1,\"duplicate\":2,", 1);
+        let error = import_winview_snapshot(corrupted.as_bytes()).unwrap_err();
+        assert!(matches!(error, SnapshotImportError::Json(_)));
+        assert!(error.to_string().contains("duplicate JSON object key"));
     }
 }

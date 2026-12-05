@@ -5,6 +5,8 @@ mod advanced;
 #[cfg(feature = "gui")]
 pub mod app;
 #[cfg(feature = "gui")]
+pub mod capture_screen;
+#[cfg(feature = "gui")]
 pub mod compare_screen;
 #[cfg(feature = "gui")]
 mod comparison;

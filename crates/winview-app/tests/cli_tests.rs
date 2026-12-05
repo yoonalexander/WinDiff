@@ -356,4 +356,122 @@ mod cli_tests {
         assert!(stdout.contains("before"));
         assert!(stdout.contains("after"));
     }
+
+    #[test]
+    fn cli_capture_writes_valid_envelope() {
+        use winview_core::envelope::WinDiffSnapshot;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let output_path = dir.path().join("capture.json");
+
+        let output = Command::new(get_binary())
+            .arg("capture")
+            .arg(&output_path)
+            .output()
+            .expect("Failed to run CLI binary");
+
+        assert!(
+            output.status.success(),
+            "capture failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+
+        let bytes = std::fs::read(&output_path).expect("capture file written");
+        let envelope: WinDiffSnapshot = serde_json::from_slice(&bytes)
+            .unwrap_or_else(|error| panic!("invalid envelope JSON: {error}"));
+
+        assert_eq!(envelope.schema_version, 1);
+        assert!(envelope.scope.contains("Explorer preset"));
+        assert!(!envelope.captured_at.is_empty());
+    }
+
+    #[test]
+    fn cli_capture_refuses_to_overwrite_existing_file() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let output_path = dir.path().join("existing.json");
+        std::fs::write(&output_path, b"sentinel-bytes").expect("seed existing file");
+
+        let output = Command::new(get_binary())
+            .arg("capture")
+            .arg(&output_path)
+            .output()
+            .expect("Failed to run CLI binary");
+
+        assert_ne!(output.status.code(), Some(0));
+        assert!(output.stdout.is_empty());
+
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("Existing files are never overwritten"));
+
+        assert_eq!(
+            std::fs::read(&output_path).expect("read existing file"),
+            b"sentinel-bytes"
+        );
+    }
+
+    #[test]
+    fn cli_capture_help_mentions_output() {
+        let output = Command::new(get_binary())
+            .args(["capture", "--help"])
+            .output()
+            .expect("Failed to run CLI binary");
+
+        assert_eq!(output.status.code(), Some(0));
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(stdout.to_lowercase().contains("output"));
+        assert!(stdout.contains("Usage:"));
+    }
+
+    #[test]
+    fn cli_compare_accepts_envelope_files() {
+        use winview_core::envelope::{WinDiffSnapshot, EXPLORER_PRESET_SCOPE};
+        use winview_core::import::import_snapshot;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+
+        // Wrap the legacy "changes" fixtures in WinDiff envelopes, then compare
+        // the envelopes. This proves the capture -> compare workflow works with
+        // the versioned envelope format, not only legacy raw snapshots.
+        let before_legacy =
+            import_snapshot(&std::fs::read(fixture("changes/before.json")).unwrap())
+                .expect("import before fixture");
+        let after_legacy = import_snapshot(&std::fs::read(fixture("changes/after.json")).unwrap())
+            .expect("import after fixture");
+
+        let before_path = dir.path().join("before-envelope.json");
+        let after_path = dir.path().join("after-envelope.json");
+        std::fs::write(
+            &before_path,
+            serde_json::to_vec(&WinDiffSnapshot::new(before_legacy, EXPLORER_PRESET_SCOPE))
+                .unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            &after_path,
+            serde_json::to_vec(&WinDiffSnapshot::new(after_legacy, EXPLORER_PRESET_SCOPE)).unwrap(),
+        )
+        .unwrap();
+
+        let output = Command::new(get_binary())
+            .args([
+                "compare",
+                before_path.to_str().unwrap(),
+                after_path.to_str().unwrap(),
+                "--format",
+                "json",
+            ])
+            .output()
+            .expect("Failed to run CLI binary");
+
+        assert_eq!(output.status.code(), Some(0));
+
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        let counts = &report["counts"];
+        assert_eq!(counts["added"].as_u64(), Some(1));
+        assert_eq!(counts["removed"].as_u64(), Some(1));
+        assert_eq!(counts["modified"].as_u64(), Some(3));
+        assert_eq!(counts["unchanged"].as_u64(), Some(10));
+        assert_eq!(counts["uncertain"].as_u64(), Some(3));
+    }
 }

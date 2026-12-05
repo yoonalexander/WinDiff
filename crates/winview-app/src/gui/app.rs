@@ -12,6 +12,7 @@ use winview_core::RegistryReader;
 use super::inspection::InspectionState;
 
 use super::advanced::AdvancedBrowser;
+use super::capture_screen::CaptureScreen;
 use super::compare_screen::CompareScreen;
 use super::diagnostics::ErrorPager;
 use super::export::ExportBrowser;
@@ -28,6 +29,7 @@ enum InspectorPage {
     Advanced,
     RegistryDomains,
     Comparison,
+    Capture,
 }
 
 #[derive(Default)]
@@ -40,6 +42,7 @@ pub struct WinViewApp {
     global_error_pager: ErrorPager,
     export_browser: ExportBrowser,
     compare_screen: CompareScreen,
+    capture_screen: CaptureScreen,
     show_export_panel: bool,
     style_configured: bool,
 }
@@ -53,6 +56,7 @@ impl eframe::App for WinViewApp {
 
         self.inspection.poll();
         self.export_browser.poll();
+        self.capture_screen.poll();
         if self.page == InspectorPage::Comparison && self.compare_screen.update(ui) {
             ui.ctx().request_repaint_after(Duration::from_millis(50));
         }
@@ -78,7 +82,10 @@ impl eframe::App for WinViewApp {
                 self.show_main_content(ui, is_wide);
             });
 
-        if self.export_browser.is_running() || self.compare_screen.is_job_loading() {
+        if self.export_browser.is_running()
+            || self.compare_screen.is_job_loading()
+            || self.capture_screen.is_loading()
+        {
             ui.ctx().request_repaint_after(Duration::from_millis(50));
         }
     }
@@ -115,6 +122,7 @@ impl WinViewApp {
                 (InspectorPage::Advanced, "Advanced settings"),
                 (InspectorPage::RegistryDomains, "Registry browser"),
                 (InspectorPage::Comparison, "Compare snapshots"),
+                (InspectorPage::Capture, "Capture snapshots"),
             ];
 
             for (page, label) in nav_items {
@@ -138,6 +146,12 @@ impl WinViewApp {
         // Comparison page has its own job state; bypass the inspection flow.
         if self.page == InspectorPage::Comparison {
             self.compare_screen.show(ui);
+            return;
+        }
+
+        // Capture page has its own per-slot job state; bypass the inspection flow.
+        if self.page == InspectorPage::Capture {
+            self.capture_screen.show(ui);
             return;
         }
 
@@ -190,6 +204,7 @@ impl WinViewApp {
                 (InspectorPage::Advanced, "Advanced"),
                 (InspectorPage::RegistryDomains, "Registry"),
                 (InspectorPage::Comparison, "Compare"),
+                (InspectorPage::Capture, "Capture"),
             ];
 
             for (page, label) in nav_items {
@@ -317,6 +332,7 @@ impl WinViewApp {
                     self.registry_browser.show(ui, snapshot);
                 }
                 InspectorPage::Comparison => {}
+                InspectorPage::Capture => {}
             });
     }
 

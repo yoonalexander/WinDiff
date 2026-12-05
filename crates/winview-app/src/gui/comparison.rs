@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 
 use winview_core::compare::{Classification, ComparisonReport, SideValue};
-use winview_core::import::import_snapshot;
+use winview_core::import::import_winview_snapshot;
 use winview_core::model::{RawRegistryValue, ReadError};
 use winview_core::registry::keys::RootKey;
 use winview_core::RegistryView;
@@ -207,7 +207,9 @@ impl ComparisonJobState {
                 if cancel_clone.load(Ordering::Relaxed) {
                     return Err("Comparison cancelled".to_string());
                 }
-                let before_snapshot = import_snapshot(&before_bytes).map_err(|e| e.to_string())?;
+                let before_snapshot = import_winview_snapshot(&before_bytes)
+                    .map_err(|e| e.to_string())?
+                    .snapshot;
 
                 // Step 2: read and import after snapshot
                 if cancel_clone.load(Ordering::Relaxed) {
@@ -217,7 +219,9 @@ impl ComparisonJobState {
                 if cancel_clone.load(Ordering::Relaxed) {
                     return Err("Comparison cancelled".to_string());
                 }
-                let after_snapshot = import_snapshot(&after_bytes).map_err(|e| e.to_string())?;
+                let after_snapshot = import_winview_snapshot(&after_bytes)
+                    .map_err(|e| e.to_string())?
+                    .snapshot;
 
                 // Step 3: compare
                 if cancel_clone.load(Ordering::Relaxed) {

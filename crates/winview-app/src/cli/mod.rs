@@ -1,5 +1,6 @@
 // winview-app/src/cli/mod.rs
 
+pub mod capture;
 pub mod compare;
 pub mod inspect;
 pub mod output;
