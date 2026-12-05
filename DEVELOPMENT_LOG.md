@@ -121,3 +121,9 @@ No paid fallback authorized. If Auto Free is unavailable/rate-limited: pause, pr
 - Runtime visual verification: launched the release/debug GUI and captured the window via `PrintWindow`. Compare (default) screen: main content = RGB(255,255,255), sidebar = RGB(245,248,252), ~71% near-white, ~3% dark text, blue accents present. Overview screen identical distribution. Light theme is forced in code (`set_theme(Light)` + both stored themes + white clear color), so it is independent of the Windows system theme.
 - Independent review/QA: a general review subagent audited palette values, light-mode enforcement, widget-state contrast, default page, and per-screen fills — PASS after the wide-mode opaque-panel consistency fix. (The `project-lead` Agent Manager workflow is not exposed as a Task subagent type in this environment; a general reviewer was used instead.)
 - Release executable: `target/release/winview-app.exe`.
+
+## v0.1.0 Release
+- Release build: target/release/winview-app.exe (17316864 bytes), SHA256 8EA75A4108E5A64778A8E6CF6901A5213E304B495BCADD69553CCA7A383D837D.
+- Packaging zip blocked by local antivirus; executable provided separately.
+- Verification: fmt/check/clippy/test pass (see above).
+
